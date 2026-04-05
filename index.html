@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Orieye - 折り紙パズル</title>
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+
+  <!-- Title Screen -->
+  <div id="screen-title" class="screen active">
+    <div class="title-logo">
+      <h1>Orieye</h1>
+      <p class="subtitle">折り紙で折り目を作るパズルゲーム</p>
+    </div>
+    <button id="btn-start" class="btn btn-primary">はじめる</button>
+  </div>
+
+  <!-- Level Select Screen -->
+  <div id="screen-level-select" class="screen">
+    <div class="level-header">
+      <button id="btn-back-to-title" class="btn btn-secondary btn-small">戻る</button>
+      <h2>レベル選択</h2>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" data-difficulty="easy">かんたん</button>
+      <button class="tab-btn" data-difficulty="medium">ふつう</button>
+      <button class="tab-btn" data-difficulty="hard">むずかしい</button>
+    </div>
+    <div id="puzzle-list" class="puzzle-list"></div>
+  </div>
+
+  <!-- Game Screen -->
+  <div id="screen-game" class="screen">
+    <div class="game-header">
+      <div class="game-header-left">
+        <button id="btn-back-to-levels" class="btn btn-secondary btn-small">戻る</button>
+        <h2 id="puzzle-name"></h2>
+      </div>
+      <div class="fold-counter">
+        折り回数: <span id="fold-count">0</span>
+      </div>
+    </div>
+    <div class="canvas-container">
+      <canvas id="game-canvas"></canvas>
+    </div>
+    <div class="game-controls">
+      <div class="mode-buttons">
+        <button id="btn-line-to-line" class="mode-btn active">辺合わせ</button>
+        <button id="btn-through-points" class="mode-btn">2点通し</button>
+        <button id="btn-point-to-point" class="mode-btn">点合わせ</button>
+      </div>
+      <div class="action-row">
+        <button id="btn-undo" class="btn btn-secondary btn-small">戻す</button>
+        <button id="btn-reset" class="btn btn-secondary btn-small">リセット</button>
+        <div id="status-message" class="status-message">辺合わせモード: 1つ目の線を選択</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result Screen -->
+  <div id="screen-result" class="screen">
+    <div class="result-card">
+      <h2>クリア！</h2>
+      <p id="result-puzzle-name" class="result-puzzle-name"></p>
+      <div id="result-stars" class="result-stars"></div>
+      <div class="result-stats">
+        <div class="stat-box">
+          <div class="stat-label">あなたの折り回数</div>
+          <div id="result-folds" class="stat-value">0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">理論最小回数</div>
+          <div id="result-min-folds" class="stat-value">0</div>
+        </div>
+      </div>
+      <div class="result-buttons">
+        <button id="btn-retry" class="btn btn-secondary">リトライ</button>
+        <button id="btn-next-puzzle" class="btn btn-primary">次の問題</button>
+        <button id="btn-result-back" class="btn btn-secondary">レベル選択</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
