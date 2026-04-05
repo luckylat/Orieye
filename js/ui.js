@@ -28,6 +28,7 @@ export class UI {
     };
     this.btnUndo = document.getElementById('btn-undo');
     this.btnReset = document.getElementById('btn-reset');
+    this.btnFoldAlong = document.getElementById('btn-fold-along');
     this.statusEl = document.getElementById('status-message');
     this.foldCountEl = document.getElementById('fold-count');
   }
@@ -47,9 +48,13 @@ export class UI {
 
     this.btnReset.addEventListener('click', () => {
       this.game.resetPaper();
+      this._clearFoldAlong();
       this.clearSelection();
       this.redraw();
     });
+
+    // Fold-along toggle
+    this.btnFoldAlong.addEventListener('click', () => this._toggleFoldAlong());
 
     // Canvas events
     const canvas = this.renderer.canvas;
@@ -82,6 +87,46 @@ export class UI {
     this.selection = [];
     this.renderer.setHighlights([], []);
     this.updateStatus();
+  }
+
+  _clearFoldAlong() {
+    this.game.paper.clearActiveFold();
+    this.btnFoldAlong.classList.remove('active');
+    this.renderer.activeFoldLine = null;
+    this._foldAlongSelecting = false;
+  }
+
+  _toggleFoldAlong() {
+    if (this._foldAlongSelecting) {
+      // Cancel fold-along selection
+      this._foldAlongSelecting = false;
+      this.clearSelection();
+      this.redraw();
+    } else if (this.game.paper.activeFold) {
+      // Deactivate fold-along
+      this.game.paper.clearActiveFold();
+      this.btnFoldAlong.classList.remove('active');
+      this.renderer.activeFoldLine = null;
+      this.clearSelection();
+      this.redraw();
+    } else {
+      // Enter fold-along selection mode
+      this._foldAlongSelecting = true;
+      this.clearSelection();
+      this.setStatusMessage('折り重ね: 折る軸の線を選択');
+      this.redraw();
+    }
+  }
+
+  _selectFoldAlongLine(pos) {
+    const hit = this.renderer.findClosestLine(this.game.paper, pos.x, pos.y);
+    if (!hit) return;
+    this.game.paper.setActiveFold(hit.line);
+    this.btnFoldAlong.classList.add('active');
+    this.renderer.activeFoldLine = hit.line;
+    this._foldAlongSelecting = false;
+    this.clearSelection();
+    this.redraw();
   }
 
   _getCanvasPos(e) {
@@ -149,6 +194,12 @@ export class UI {
     if (this.game.isCleared || this.game.isAnimating) return;
     const pos = this._getCanvasPos(e);
     const paper = this.game.paper;
+
+    // Fold-along selection mode
+    if (this._foldAlongSelecting) {
+      this._selectFoldAlongLine(pos);
+      return;
+    }
 
     if (this.currentMode === FoldMode.LINE_TO_LINE) {
       this._handleLineSelect(pos, paper);
@@ -264,10 +315,17 @@ export class UI {
     const isLineMode = this.currentMode === FoldMode.LINE_TO_LINE;
     const target = isLineMode ? '線' : '点';
 
-    if (this.selection.length === 0) {
-      this.setStatusMessage(`${modeName}モード: 1つ目の${target}を選択`);
+    const foldPrefix = this.game.paper.activeFold ? '[折り重ね中] ' : '';
+    const matched = this.game.targetLines.length > 1
+      ? ` (${this.game.getMatchedCount()}/${this.game.targetLines.length})`
+      : '';
+
+    if (this._foldAlongSelecting) {
+      this.setStatusMessage('折り重ね: 折る軸の線を選択');
+    } else if (this.selection.length === 0) {
+      this.setStatusMessage(`${foldPrefix}${modeName}モード: 1つ目の${target}を選択${matched}`);
     } else {
-      this.setStatusMessage(`${modeName}モード: 2つ目の${target}を選択`);
+      this.setStatusMessage(`${foldPrefix}${modeName}モード: 2つ目の${target}を選択${matched}`);
     }
   }
 
@@ -276,7 +334,8 @@ export class UI {
   }
 
   redraw() {
-    this.renderer.render(this.game.paper, this.game.targetSegment);
+    const matched = this.game.targetLines.map(tl => this.game.paper.matchesTarget(tl));
+    this.renderer.render(this.game.paper, this.game.targetSegments, matched);
     this.updateStatus();
   }
 }

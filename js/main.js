@@ -120,6 +120,7 @@ class App {
     if (this.ui) {
       this.ui.game = this.game;
       this.ui.renderer = this.renderer;
+      this.ui._clearFoldAlong();
       this.ui.clearSelection();
       this.ui.setMode('line-to-line');
     } else {
@@ -136,14 +137,18 @@ class App {
     // Save progress
     Game.saveProgress(result.puzzleId, result);
 
-    // Try to solve for optimal (uses cache if pre-computed)
-    const puzzle = getPuzzleById(result.puzzleId);
-    let solverResult = null;
-    if (puzzle) {
-      solverResult = await this.solver.solve(puzzle);
+    let minFolds = result.minFolds;
+    try {
+      const puzzle = getPuzzleById(result.puzzleId);
+      if (puzzle) {
+        const solverResult = await this.solver.solve(puzzle);
+        if (solverResult?.found) {
+          minFolds = solverResult.minFolds;
+        }
+      }
+    } catch (e) {
+      console.error('Solver error:', e);
     }
-
-    const minFolds = solverResult?.found ? solverResult.minFolds : result.minFolds;
 
     // Recompute stars with solver result
     const diff = result.folds - minFolds;

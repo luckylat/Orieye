@@ -11,6 +11,7 @@ export class Renderer {
     this.offsetX = 0;
     this.offsetY = 0;
     this.guideLine = null;
+    this.activeFoldLine = null;
     this.highlightedLines = [];
     this.highlightedPoints = [];
     this.hoveredLine = null;
@@ -134,18 +135,22 @@ export class Renderer {
     }
   }
 
-  drawTarget(targetSeg) {
-    if (!targetSeg) return;
-    this.drawSegment(targetSeg, '#e74c3c', 3, [8, 6]);
-
-    // Draw target endpoints
+  drawTargets(targetSegs, matchedLines) {
+    if (!targetSegs || targetSegs.length === 0) return;
     const ctx = this.ctx;
-    for (const p of [targetSeg.p1, targetSeg.p2]) {
-      const cp = this.toCanvas(p.x, p.y);
-      ctx.fillStyle = '#e74c3c';
-      ctx.beginPath();
-      ctx.arc(cp.x, cp.y, 5, 0, Math.PI * 2);
-      ctx.fill();
+    for (let i = 0; i < targetSegs.length; i++) {
+      const seg = targetSegs[i];
+      const matched = matchedLines ? matchedLines[i] : false;
+      const color = matched ? '#2ecc71' : '#e74c3c';
+      this.drawSegment(seg, color, 3, matched ? [] : [8, 6]);
+
+      for (const p of [seg.p1, seg.p2]) {
+        const cp = this.toCanvas(p.x, p.y);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(cp.x, cp.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
@@ -175,13 +180,14 @@ export class Renderer {
     }
   }
 
-  render(paper, targetSeg) {
+  render(paper, targetSegs, matchedLines) {
     this.clear();
     this.drawPaper();
     this.drawEdgeHighlights(paper);
     this.drawCreases(paper);
+    this.drawActiveFold(paper);
     this.drawGuideLine();
-    this.drawTarget(targetSeg);
+    this.drawTargets(targetSegs, matchedLines);
     this.drawEdges();
     this.drawPoints(paper);
   }
@@ -191,6 +197,19 @@ export class Renderer {
     const seg = clipLineToSquare(this.guideLine);
     if (!seg) return;
     this.drawSegment(seg, '#9b59b6', 2, [6, 4]);
+  }
+
+  drawActiveFold(paper) {
+    if (!this.activeFoldLine) return;
+    // Find the segment for the active fold line
+    const allLines = paper.getAllLines();
+    const allSegs = paper.getAllSegments();
+    for (let i = 0; i < allLines.length; i++) {
+      if (allLines[i].equals(this.activeFoldLine)) {
+        this.drawSegment(allSegs[i], '#f39c12', 4, [4, 3]);
+        return;
+      }
+    }
   }
 
   setHighlights(lines, points) {

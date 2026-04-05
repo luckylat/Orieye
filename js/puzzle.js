@@ -134,6 +134,56 @@ export const PUZZLES = [
     target: { p1: { x: 0.625, y: 0 }, p2: { x: 0, y: 0.625 } },
     minFolds: 4,
     hint: '5/8の位置を構成してから2点を通す折りで'
+  },
+
+  // === MULTI-TARGET ===
+  {
+    id: 16,
+    name: '十字',
+    difficulty: Difficulty.EASY,
+    targets: [
+      { p1: { x: 0.5, y: 0 }, p2: { x: 0.5, y: 1 } },
+      { p1: { x: 0, y: 0.5 }, p2: { x: 1, y: 0.5 } }
+    ],
+    minFolds: 2,
+    hint: '縦と横に半分ずつ折ろう'
+  },
+  {
+    id: 17,
+    name: 'X字',
+    difficulty: Difficulty.EASY,
+    targets: [
+      { p1: { x: 0, y: 0 }, p2: { x: 1, y: 1 } },
+      { p1: { x: 0, y: 1 }, p2: { x: 1, y: 0 } }
+    ],
+    minFolds: 2,
+    hint: '2本の対角線を引こう'
+  },
+  {
+    id: 18,
+    name: '格子',
+    difficulty: Difficulty.MEDIUM,
+    targets: [
+      { p1: { x: 0.5, y: 0 }, p2: { x: 0.5, y: 1 } },
+      { p1: { x: 0, y: 0.5 }, p2: { x: 1, y: 0.5 } },
+      { p1: { x: 0.25, y: 0 }, p2: { x: 0.25, y: 1 } },
+      { p1: { x: 0.75, y: 0 }, p2: { x: 0.75, y: 1 } }
+    ],
+    minFolds: 3,
+    hint: '折り重ねを使えば少ない手数で作れる'
+  },
+  {
+    id: 19,
+    name: '米印',
+    difficulty: Difficulty.HARD,
+    targets: [
+      { p1: { x: 0.5, y: 0 }, p2: { x: 0.5, y: 1 } },
+      { p1: { x: 0, y: 0.5 }, p2: { x: 1, y: 0.5 } },
+      { p1: { x: 0, y: 0 }, p2: { x: 1, y: 1 } },
+      { p1: { x: 0, y: 1 }, p2: { x: 1, y: 0 } }
+    ],
+    minFolds: 3,
+    hint: '折り重ねを活用しよう'
   }
 ];
 

@@ -14,25 +14,29 @@ export class Solver {
   }
 
   solve(puzzle) {
-    const key = `${puzzle.target.p1.x},${puzzle.target.p1.y}-${puzzle.target.p2.x},${puzzle.target.p2.y}`;
-
-    // Check cache
-    if (this.cache.has(key)) {
-      return Promise.resolve(this.cache.get(key));
+    // If puzzle has pre-computed minFolds, use it directly
+    if (puzzle.minFolds !== undefined && puzzle.minFolds >= 0) {
+      return Promise.resolve({ minFolds: puzzle.minFolds, found: true });
     }
 
-    // If puzzle has pre-computed minFolds, use it
-    if (puzzle.minFolds !== undefined && puzzle.minFolds >= 0) {
-      const result = { minFolds: puzzle.minFolds, found: true };
-      this.cache.set(key, result);
-      return Promise.resolve(result);
+    // For multi-target puzzles without pre-computed minFolds, skip solver
+    const targets = puzzle.targets || (puzzle.target ? [puzzle.target] : []);
+    if (targets.length !== 1) {
+      return Promise.resolve({ minFolds: -1, found: false });
+    }
+
+    const t = targets[0];
+    const key = `${t.p1.x},${t.p1.y}-${t.p2.x},${t.p2.y}`;
+
+    if (this.cache.has(key)) {
+      return Promise.resolve(this.cache.get(key));
     }
 
     this._ensureWorker();
 
     return new Promise((resolve) => {
       this.worker.onmessage = (e) => {
-        const { type, result, depth, queueSize } = e.data;
+        const { type, result } = e.data;
         if (type === 'result') {
           this.cache.set(key, result);
           resolve(result);
@@ -41,11 +45,7 @@ export class Solver {
 
       this.worker.postMessage({
         type: 'solve',
-        data: {
-          p1: puzzle.target.p1,
-          p2: puzzle.target.p2,
-          maxDepth: 7
-        }
+        data: { p1: t.p1, p2: t.p2, maxDepth: 7 }
       });
     });
   }

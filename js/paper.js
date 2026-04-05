@@ -37,6 +37,12 @@ export class Paper {
 
     // History stack for undo
     this.history = [];
+
+    // Fold count (operations, not crease count - one fold can create multiple creases)
+    this.foldCount = 0;
+
+    // Active fold-along line (for fold-and-reflect)
+    this.activeFold = null;
   }
 
   // Get all lines (edges + creases)
@@ -54,20 +60,13 @@ export class Paper {
     return this.getAllLines().some(l => l.equals(line));
   }
 
-  // Add a crease line, compute new intersection points
-  addCrease(line) {
+  // Internal: add a single crease line without incrementing fold count
+  _addCreaseLine(line) {
     if (this.lineExists(line)) return false;
 
     const seg = clipLineToSquare(line);
     if (!seg) return false;
 
-    // Save state for undo
-    this.history.push({
-      creaseCount: this.creases.length,
-      pointCount: this.points.length
-    });
-
-    // Add crease
     this.creases.push(seg);
     this.creaseLines.push(line);
 
@@ -88,19 +87,61 @@ export class Paper {
     return true;
   }
 
+  // Add a crease + reflections over activeFold, count as 1 fold operation
+  addCrease(line) {
+    // Save state for undo
+    this.history.push({
+      creaseCount: this.creases.length,
+      pointCount: this.points.length,
+      foldCount: this.foldCount
+    });
+
+    const added = this._addCreaseLine(line);
+
+    // If there's an active fold, also add the reflection
+    if (this.activeFold) {
+      const reflected = Line.reflectLine(line, this.activeFold);
+      if (reflected) {
+        this._addCreaseLine(reflected);
+      }
+    }
+
+    if (added) {
+      this.foldCount++;
+    } else {
+      // Nothing was added, revert
+      const state = this.history.pop();
+      this.creases.length = state.creaseCount;
+      this.creaseLines.length = state.creaseCount;
+      this.points.length = state.pointCount;
+      return false;
+    }
+    return true;
+  }
+
   // Check if a point already exists in the reference points
   pointExists(p) {
     return this.points.some(q => p.equals(q));
   }
 
-  // Undo the last crease
+  // Undo the last fold operation (may remove multiple creases)
   undo() {
     if (this.history.length === 0) return false;
     const state = this.history.pop();
     this.creases.length = state.creaseCount;
     this.creaseLines.length = state.creaseCount;
     this.points.length = state.pointCount;
+    this.foldCount = state.foldCount;
     return true;
+  }
+
+  // Set/clear the fold-along line for fold-and-reflect
+  setActiveFold(line) {
+    this.activeFold = line;
+  }
+
+  clearActiveFold() {
+    this.activeFold = null;
   }
 
   // Fold operation 1: Line to Line (bisector)
@@ -149,8 +190,8 @@ export class Paper {
     return this.getAllLines().some(l => l.equals(targetLine));
   }
 
-  // Get the number of folds performed
+  // Get the number of fold operations performed
   getFoldCount() {
-    return this.creases.length;
+    return this.foldCount;
   }
 }

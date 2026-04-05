@@ -7,8 +7,8 @@ export class Game {
   constructor() {
     this.paper = new Paper();
     this.currentPuzzle = null;
-    this.targetLine = null;
-    this.targetSegment = null;
+    this.targetLines = [];
+    this.targetSegments = [];
     this.isCleared = false;
     this.isAnimating = false;
     this.foldHistory = [];
@@ -22,10 +22,16 @@ export class Game {
     this.isCleared = false;
     this.foldHistory = [];
 
-    const p1 = new Point(puzzle.target.p1.x, puzzle.target.p1.y);
-    const p2 = new Point(puzzle.target.p2.x, puzzle.target.p2.y);
-    this.targetLine = Line.fromTwoPoints(p1, p2);
-    this.targetSegment = new Segment(p1, p2);
+    // Support both single target and multiple targets
+    const targets = puzzle.targets || [puzzle.target];
+    this.targetLines = [];
+    this.targetSegments = [];
+    for (const t of targets) {
+      const p1 = new Point(t.p1.x, t.p1.y);
+      const p2 = new Point(t.p2.x, t.p2.y);
+      this.targetLines.push(Line.fromTwoPoints(p1, p2));
+      this.targetSegments.push(new Segment(p1, p2));
+    }
   }
 
   // Called after any fold operation
@@ -36,8 +42,9 @@ export class Game {
   }
 
   checkClear() {
-    if (!this.targetLine) return false;
-    if (this.paper.matchesTarget(this.targetLine)) {
+    if (this.targetLines.length === 0) return false;
+    const allMatched = this.targetLines.every(tl => this.paper.matchesTarget(tl));
+    if (allMatched) {
       this.isCleared = true;
       if (this.onClearCallback) {
         this.onClearCallback(this.getResult());
@@ -45,6 +52,11 @@ export class Game {
       return true;
     }
     return false;
+  }
+
+  // How many targets are already matched
+  getMatchedCount() {
+    return this.targetLines.filter(tl => this.paper.matchesTarget(tl)).length;
   }
 
   foldThroughPoints(p1, p2) {
@@ -63,7 +75,8 @@ export class Game {
     if (this.paper.undo()) {
       this.foldHistory.pop();
       // Re-check clear status (might un-clear)
-      this.isCleared = this.targetLine ? this.paper.matchesTarget(this.targetLine) : false;
+      this.isCleared = this.targetLines.length > 0 &&
+        this.targetLines.every(tl => this.paper.matchesTarget(tl));
       return true;
     }
     return false;

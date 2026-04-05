@@ -144,6 +144,22 @@ export class Line {
     return new Line(dx, dy, -(dx * mid.x + dy * mid.y));
   }
 
+  // Reflect a line over another line (mirror)
+  static reflectLine(lineToReflect, mirrorLine) {
+    const { a, b, c } = lineToReflect;
+    let p1, p2;
+    if (Math.abs(b) > EPS) {
+      p1 = new Point(0, -c / b);
+      p2 = new Point(1, -(a + c) / b);
+    } else {
+      p1 = new Point(-c / a, 0);
+      p2 = new Point(-c / a, 1);
+    }
+    const r1 = p1.reflectOver(mirrorLine);
+    const r2 = p2.reflectOver(mirrorLine);
+    return Line.fromTwoPoints(r1, r2);
+  }
+
   containsPoint(p) {
     return Math.abs(this.a * p.x + this.b * p.y + this.c) < EPS;
   }
