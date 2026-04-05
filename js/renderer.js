@@ -1,5 +1,7 @@
 // renderer.js - Canvas描画
 
+import { clipLineToSquare } from './geometry.js';
+
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -8,6 +10,7 @@ export class Renderer {
     this.paperSize = 0;
     this.offsetX = 0;
     this.offsetY = 0;
+    this.guideLine = null;
     this.highlightedLines = [];
     this.highlightedPoints = [];
     this.hoveredLine = null;
@@ -177,9 +180,17 @@ export class Renderer {
     this.drawPaper();
     this.drawEdgeHighlights(paper);
     this.drawCreases(paper);
+    this.drawGuideLine();
     this.drawTarget(targetSeg);
     this.drawEdges();
     this.drawPoints(paper);
+  }
+
+  drawGuideLine() {
+    if (!this.guideLine) return;
+    const seg = clipLineToSquare(this.guideLine);
+    if (!seg) return;
+    this.drawSegment(seg, '#9b59b6', 2, [6, 4]);
   }
 
   setHighlights(lines, points) {

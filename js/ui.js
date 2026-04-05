@@ -1,5 +1,7 @@
 // ui.js - UI操作・イベント管理
 
+import { Line, clipLineToSquare } from './geometry.js';
+
 export const FoldMode = {
   LINE_TO_LINE: 'line-to-line',
   THROUGH_POINTS: 'through-points',
@@ -12,7 +14,6 @@ export class UI {
     this.renderer = renderer;
     this.currentMode = FoldMode.LINE_TO_LINE;
     this.selection = []; // selected lines or points
-    this.bisectorChoices = null; // when line-to-line gives 2 bisectors
 
     this._bindElements();
     this._bindEvents();
@@ -56,6 +57,7 @@ export class UI {
     canvas.addEventListener('click', (e) => this._onClick(e));
     canvas.addEventListener('mouseleave', () => {
       this.renderer.setHover(null, null);
+      this.renderer.guideLine = null;
       this.redraw();
     });
 
@@ -78,7 +80,6 @@ export class UI {
 
   clearSelection() {
     this.selection = [];
-    this.bisectorChoices = null;
     this.renderer.setHighlights([], []);
     this.updateStatus();
   }
@@ -92,26 +93,62 @@ export class UI {
     if (this.game.isCleared || this.game.isAnimating) return;
     const pos = this._getCanvasPos(e);
     const paper = this.game.paper;
+    let guideLine = null;
 
     if (this.currentMode === FoldMode.LINE_TO_LINE) {
       const hit = this.renderer.findClosestLine(paper, pos.x, pos.y);
       this.renderer.setHover(hit ? hit.line : null, null);
+
+      // Guide line: preview the crease that would be created
+      if (this.selection.length === 1 && hit && !this.selection[0].equals(hit.line)) {
+        guideLine = this._computeGuide_LineToLine(this.selection[0], hit.line, pos);
+      }
     } else {
       const hit = this.renderer.findClosestPoint(paper, pos.x, pos.y);
       this.renderer.setHover(null, hit);
+
+      // Guide line: preview the crease for point modes
+      if (this.selection.length === 1 && hit && !this.selection[0].equals(hit)) {
+        if (this.currentMode === FoldMode.THROUGH_POINTS) {
+          guideLine = Line.fromTwoPoints(this.selection[0], hit);
+        } else {
+          guideLine = Line.perpendicularBisector(this.selection[0], hit);
+        }
+      }
     }
+
+    this.renderer.guideLine = guideLine;
     this.redraw();
+  }
+
+  // Compute which bisector would be chosen based on cursor position
+  _computeGuide_LineToLine(line1, line2, canvasPos) {
+    if (line1.isParallelTo(line2)) {
+      return Line.midline(line1, line2);
+    }
+    const bisectors = Line.angleBisectors(line1, line2);
+    const valid = bisectors.filter(b => clipLineToSquare(b));
+    if (valid.length === 0) return null;
+    if (valid.length === 1) return valid[0];
+
+    // Pick the one closer to cursor position
+    const pp = this.renderer.toPaper(canvasPos.x, canvasPos.y);
+    let minDist = Infinity;
+    let chosen = null;
+    for (const bis of valid) {
+      const dist = Math.abs(bis.a * pp.x + bis.b * pp.y + bis.c);
+      if (dist < minDist) {
+        minDist = dist;
+        chosen = bis;
+      }
+    }
+    return chosen;
   }
 
   _onClick(e) {
     if (this.game.isCleared || this.game.isAnimating) return;
     const pos = this._getCanvasPos(e);
     const paper = this.game.paper;
-
-    if (this.bisectorChoices) {
-      this._handleBisectorChoice(pos);
-      return;
-    }
 
     if (this.currentMode === FoldMode.LINE_TO_LINE) {
       this._handleLineSelect(pos, paper);
@@ -133,7 +170,7 @@ export class UI {
     this.redraw();
 
     if (this.selection.length === 2) {
-      this._executeFoldLineToLine(this.selection[0], this.selection[1]);
+      this._executeFoldLineToLine(this.selection[0], this.selection[1], pos);
     }
   }
 
@@ -160,7 +197,7 @@ export class UI {
     }
   }
 
-  _executeFoldLineToLine(line1, line2) {
+  _executeFoldLineToLine(line1, line2, clickPos) {
     const result = this.game.paper.foldLineToLine(line1, line2);
 
     if (result === null) {
@@ -176,52 +213,34 @@ export class UI {
         return;
       }
       if (result.length === 1) {
-        // Only one valid bisector
         this.game.paper.addCrease(result[0]);
         this.game.onFold();
         this.clearSelection();
         this.redraw();
         return;
       }
-      // Two bisectors - let user choose
-      this.bisectorChoices = result;
-      this.setStatusMessage('2つの二等分線があります。選択してください。');
+      // Two bisectors - auto-select the one closer to the click position
+      const pp = this.renderer.toPaper(clickPos.x, clickPos.y);
+      let minDist = Infinity;
+      let chosen = null;
+      for (const bis of result) {
+        const dist = Math.abs(bis.a * pp.x + bis.b * pp.y + bis.c);
+        if (dist < minDist) {
+          minDist = dist;
+          chosen = bis;
+        }
+      }
+      if (chosen) {
+        this.game.paper.addCrease(chosen);
+        this.game.onFold();
+      }
+      this.clearSelection();
       this.redraw();
       return;
     }
 
     // Single result (midline of parallel lines)
     this.game.onFold();
-    this.clearSelection();
-    this.redraw();
-  }
-
-  _handleBisectorChoice(pos) {
-    const paper = this.game.paper;
-    // Temporarily show both bisectors and let user click the one they want
-    // Find which bisector is closer to the click
-    let minDist = Infinity;
-    let chosen = null;
-    for (const bisLine of this.bisectorChoices) {
-      const seg = paper.creases.find((_, i) => paper.creaseLines[i]?.equals(bisLine));
-      if (seg) continue; // already added somehow
-      // Compute distance to bisector line
-      const { clipLineToSquare } = { clipLineToSquare: null };
-      // Use inline distance calculation
-      const { a, b, c } = bisLine;
-      const pp = this.renderer.toPaper(pos.x, pos.y);
-      const dist = Math.abs(a * pp.x + b * pp.y + c);
-      if (dist < minDist) {
-        minDist = dist;
-        chosen = bisLine;
-      }
-    }
-
-    if (chosen) {
-      this.game.paper.addCrease(chosen);
-      this.game.onFold();
-    }
-    this.bisectorChoices = null;
     this.clearSelection();
     this.redraw();
   }
@@ -234,8 +253,6 @@ export class UI {
       this.setStatusMessage('クリア！');
       return;
     }
-
-    if (this.bisectorChoices) return;
 
     const modeNames = {
       [FoldMode.LINE_TO_LINE]: '辺合わせ',
@@ -261,55 +278,5 @@ export class UI {
   redraw() {
     this.renderer.render(this.game.paper, this.game.targetSegment);
     this.updateStatus();
-
-    // Draw bisector choices as preview
-    if (this.bisectorChoices) {
-      const { clipLineToSquare } = window.__geometry || {};
-      // We'll draw them inline
-      for (const bisLine of this.bisectorChoices) {
-        this._drawBisectorPreview(bisLine);
-      }
-    }
-  }
-
-  _drawBisectorPreview(line) {
-    // Draw a preview of a potential bisector
-    const { a, b, c } = line;
-    // Clip to square manually
-    const points = [];
-    if (Math.abs(b) > 1e-9) {
-      const y0 = -c / b;
-      if (y0 >= -1e-9 && y0 <= 1 + 1e-9) points.push({ x: 0, y: Math.max(0, Math.min(1, y0)) });
-      const y1 = -(a + c) / b;
-      if (y1 >= -1e-9 && y1 <= 1 + 1e-9) points.push({ x: 1, y: Math.max(0, Math.min(1, y1)) });
-    }
-    if (Math.abs(a) > 1e-9) {
-      const x0 = -c / a;
-      if (x0 >= -1e-9 && x0 <= 1 + 1e-9) points.push({ x: Math.max(0, Math.min(1, x0)), y: 0 });
-      const x1 = -(b + c) / a;
-      if (x1 >= -1e-9 && x1 <= 1 + 1e-9) points.push({ x: Math.max(0, Math.min(1, x1)), y: 1 });
-    }
-
-    // Deduplicate
-    const unique = [];
-    for (const p of points) {
-      if (!unique.some(q => Math.abs(p.x - q.x) < 1e-9 && Math.abs(p.y - q.y) < 1e-9)) {
-        unique.push(p);
-      }
-    }
-
-    if (unique.length >= 2) {
-      const ctx = this.renderer.ctx;
-      const pa = this.renderer.toCanvas(unique[0].x, unique[0].y);
-      const pb = this.renderer.toCanvas(unique[1].x, unique[1].y);
-      ctx.strokeStyle = '#9b59b6';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.moveTo(pa.x, pa.y);
-      ctx.lineTo(pb.x, pb.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
   }
 }
