@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Orieye - テスト</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      padding: 24px;
+      min-height: 100vh;
+    }
+    h1 {
+      font-size: 1.6rem;
+      margin-bottom: 16px;
+      color: #f0a500;
+    }
+    .test-summary {
+      font-size: 1.2rem;
+      font-weight: 700;
+      padding: 16px 20px;
+      border-radius: 10px;
+      margin-bottom: 24px;
+    }
+    .test-summary.all-pass {
+      background: rgba(46, 204, 113, 0.15);
+      border: 2px solid #2ecc71;
+      color: #2ecc71;
+    }
+    .test-summary.has-fail {
+      background: rgba(231, 76, 60, 0.15);
+      border: 2px solid #e74c3c;
+      color: #e74c3c;
+    }
+    .test-group {
+      margin-bottom: 20px;
+      background: #16213e;
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .test-group h3 {
+      font-size: 1rem;
+      color: #f0a500;
+      margin-bottom: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    .test-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 4px 0;
+      font-size: 0.9rem;
+    }
+    .test-row.pass .test-icon { color: #2ecc71; }
+    .test-row.fail .test-icon { color: #e74c3c; }
+    .test-icon { font-weight: 700; width: 16px; flex-shrink: 0; }
+    .test-name { flex: 1; }
+    .test-error {
+      color: #e74c3c;
+      font-size: 0.8rem;
+      display: block;
+      margin-top: 2px;
+      padding-left: 24px;
+      word-break: break-all;
+    }
+    .loading { color: #aaa; font-style: italic; }
+  </style>
+</head>
+<body>
+  <h1>Orieye Tests</h1>
+  <div id="test-results"><span class="loading">テスト実行中...</span></div>
+
+  <script type="module">
+    import './test-geometry.js';
+    import './test-paper.js';
+    import './test-game.js';
+    import { renderResults, getSummary } from './test-runner.js';
+
+    const container = document.getElementById('test-results');
+    renderResults(container);
+
+    const summary = getSummary();
+    document.title = `Orieye Tests - ${summary.passed}/${summary.total}`;
+  </script>
+</body>
+</html>
