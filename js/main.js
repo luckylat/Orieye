@@ -5,6 +5,7 @@ import { Renderer } from './renderer.js';
 import { UI } from './ui.js';
 import { Solver } from './solver.js';
 import { PUZZLES, getPuzzlesByDifficulty, getPuzzleById, Difficulty } from './puzzle.js';
+import { Tutorial } from './tutorial.js';
 
 class App {
   constructor() {
@@ -13,6 +14,7 @@ class App {
     this.renderer = null;
     this.ui = null;
     this.currentScreen = null;
+    this.tutorial = new Tutorial();
 
     this._bindGlobalEvents();
     this.showScreen('title');

@@ -388,6 +388,205 @@ body {
   flex-wrap: wrap;
 }
 
+/* === Help Button === */
+.game-header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.btn-help {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.2);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-help:hover {
+  border-color: var(--accent-soft);
+  color: var(--accent-soft);
+  background: rgba(240, 165, 0, 0.1);
+}
+
+/* === Tutorial Modal === */
+.tutorial-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(0, 0, 0, 0.7);
+  align-items: center;
+  justify-content: center;
+}
+
+.tutorial-overlay.active {
+  display: flex;
+}
+
+.tutorial-modal {
+  background: var(--bg-secondary);
+  border-radius: 16px;
+  padding: 28px 32px;
+  max-width: 480px;
+  width: 90%;
+  max-height: 85vh;
+  overflow-y: auto;
+  position: relative;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.tutorial-close {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 1.6rem;
+  cursor: pointer;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tutorial-close:hover {
+  color: var(--text-primary);
+}
+
+.tutorial-title {
+  font-size: 1.4rem;
+  color: var(--accent-soft);
+  margin-bottom: 20px;
+  text-align: center;
+}
+
+.tutorial-page {
+  display: none;
+}
+
+.tutorial-page.active {
+  display: block;
+}
+
+.tutorial-section h3 {
+  font-size: 1.1rem;
+  margin-bottom: 10px;
+  color: var(--text-primary);
+}
+
+.tutorial-section p {
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+
+.t-target { color: #e74c3c; font-weight: 600; }
+.t-matched { color: #2ecc71; font-weight: 600; }
+
+.tutorial-diagram {
+  display: flex;
+  justify-content: center;
+  margin: 16px 0;
+}
+
+.tutorial-canvas {
+  border-radius: 8px;
+  background: var(--bg-primary);
+}
+
+.tutorial-steps {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tutorial-steps li {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  padding-left: 4px;
+}
+
+.step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: white;
+  font-size: 0.75rem;
+  font-weight: 700;
+  margin-right: 6px;
+}
+
+.tutorial-legend {
+  margin-top: 16px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 8px;
+}
+
+.tutorial-legend h4 {
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  margin-bottom: 8px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+
+.legend-line {
+  display: inline-block;
+  width: 28px;
+  height: 3px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.legend-edge { background: #333; }
+.legend-crease { background: #4a90d9; }
+.legend-target { background: #e74c3c; background: repeating-linear-gradient(90deg, #e74c3c 0, #e74c3c 5px, transparent 5px, transparent 9px); }
+.legend-matched { background: #2ecc71; }
+.legend-guide { background: repeating-linear-gradient(90deg, #9b59b6 0, #9b59b6 4px, transparent 4px, transparent 7px); }
+.legend-foldaxis { background: repeating-linear-gradient(90deg, #f39c12 0, #f39c12 3px, transparent 3px, transparent 6px); }
+
+.tutorial-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.tutorial-page-indicator {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
 /* === Responsive === */
 @media (max-width: 600px) {
   .title-logo h1 {

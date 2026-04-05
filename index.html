@@ -38,8 +38,11 @@
         <button id="btn-back-to-levels" class="btn btn-secondary btn-small">戻る</button>
         <h2 id="puzzle-name"></h2>
       </div>
-      <div class="fold-counter">
-        折り回数: <span id="fold-count">0</span>
+      <div class="game-header-right">
+        <div class="fold-counter">
+          折り回数: <span id="fold-count">0</span>
+        </div>
+        <button id="btn-help" class="btn-help" aria-label="ヘルプ">?</button>
       </div>
     </div>
     <div class="canvas-container">
@@ -80,6 +83,123 @@
         <button id="btn-retry" class="btn btn-secondary">リトライ</button>
         <button id="btn-next-puzzle" class="btn btn-primary">次の問題</button>
         <button id="btn-result-back" class="btn btn-secondary">レベル選択</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tutorial Modal -->
+  <div id="tutorial-overlay" class="tutorial-overlay">
+    <div class="tutorial-modal">
+      <button id="btn-tutorial-close" class="tutorial-close" aria-label="閉じる">&times;</button>
+      <h2 class="tutorial-title">あそびかた</h2>
+
+      <div class="tutorial-pages">
+        <!-- Page 1: 概要 -->
+        <div class="tutorial-page active" data-page="0">
+          <div class="tutorial-section">
+            <h3>ゲームの目的</h3>
+            <p>正方形の紙に<strong>折り目</strong>をつけて、<span class="t-target">赤い点線</span>と同じ位置に折り目を作ろう！</p>
+            <div class="tutorial-diagram">
+              <canvas class="tutorial-canvas" data-diagram="overview" width="200" height="200"></canvas>
+            </div>
+            <p><span class="t-target">赤い点線</span>がターゲット。折り目が一致すると<span class="t-matched">緑の実線</span>に変わるよ。</p>
+            <p>少ない回数でクリアするほど星がたくさんもらえる！</p>
+          </div>
+        </div>
+
+        <!-- Page 2: 辺合わせ -->
+        <div class="tutorial-page" data-page="1">
+          <div class="tutorial-section">
+            <h3>辺合わせモード</h3>
+            <p>2つの<strong>線</strong>を選ぶと、その間に折り目ができる。</p>
+            <div class="tutorial-diagram">
+              <canvas class="tutorial-canvas" data-diagram="line-to-line" width="200" height="200"></canvas>
+            </div>
+            <ul class="tutorial-steps">
+              <li><span class="step-num">1</span> 1本目の線（辺や折り目）をクリック</li>
+              <li><span class="step-num">2</span> 2本目の線をクリック</li>
+              <li>平行な線 → 中線、交差する線 → 角の二等分線ができる</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Page 3: 2点通し -->
+        <div class="tutorial-page" data-page="2">
+          <div class="tutorial-section">
+            <h3>2点通しモード</h3>
+            <p>2つの<strong>点</strong>を選ぶと、両方を通る折り目ができる。</p>
+            <div class="tutorial-diagram">
+              <canvas class="tutorial-canvas" data-diagram="through-points" width="200" height="200"></canvas>
+            </div>
+            <ul class="tutorial-steps">
+              <li><span class="step-num">1</span> 1つ目の点をクリック</li>
+              <li><span class="step-num">2</span> 2つ目の点をクリック</li>
+              <li>対角線を作りたい時などに便利！</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Page 4: 点合わせ -->
+        <div class="tutorial-page" data-page="3">
+          <div class="tutorial-section">
+            <h3>点合わせモード</h3>
+            <p>2つの<strong>点</strong>を選ぶと、点同士がぴったり重なる折り目ができる。</p>
+            <div class="tutorial-diagram">
+              <canvas class="tutorial-canvas" data-diagram="point-to-point" width="200" height="200"></canvas>
+            </div>
+            <ul class="tutorial-steps">
+              <li><span class="step-num">1</span> 1つ目の点をクリック</li>
+              <li><span class="step-num">2</span> 2つ目の点をクリック</li>
+              <li>2点の垂直二等分線が折り目になる</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Page 5: 折り重ね -->
+        <div class="tutorial-page" data-page="4">
+          <div class="tutorial-section">
+            <h3>折り重ね</h3>
+            <p>紙を折った状態で新しい折り目をつけると、対称な位置にも折り目ができる！</p>
+            <div class="tutorial-diagram">
+              <canvas class="tutorial-canvas" data-diagram="fold-along" width="200" height="200"></canvas>
+            </div>
+            <ul class="tutorial-steps">
+              <li><span class="step-num">1</span>「折り重ね」ボタンをクリック</li>
+              <li><span class="step-num">2</span> 折り軸にしたい線を選択</li>
+              <li><span class="step-num">3</span> 通常通り折り目をつける</li>
+              <li>折り軸の反対側にも同じ折り目ができる！</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Page 6: 操作 -->
+        <div class="tutorial-page" data-page="5">
+          <div class="tutorial-section">
+            <h3>その他の操作</h3>
+            <ul class="tutorial-steps">
+              <li><strong>戻す</strong> — 直前の折りを1回取り消す</li>
+              <li><strong>リセット</strong> — すべての折り目を消す</li>
+              <li><strong>ガイド線</strong> — マウスを動かすと、次に作られる折り目が紫の点線でプレビュー表示される</li>
+            </ul>
+            <div class="tutorial-legend">
+              <h4>線の色</h4>
+              <div class="legend-item"><span class="legend-line legend-edge"></span>辺（紙の端）</div>
+              <div class="legend-item"><span class="legend-line legend-crease"></span>折り目</div>
+              <div class="legend-item"><span class="legend-line legend-target"></span>ターゲット（未達成）</div>
+              <div class="legend-item"><span class="legend-line legend-matched"></span>ターゲット（達成）</div>
+              <div class="legend-item"><span class="legend-line legend-guide"></span>ガイド線</div>
+              <div class="legend-item"><span class="legend-line legend-foldaxis"></span>折り重ね軸</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tutorial-nav">
+        <button id="btn-tutorial-prev" class="btn btn-secondary btn-small" disabled>前へ</button>
+        <span class="tutorial-page-indicator">
+          <span id="tutorial-current-page">1</span> / <span id="tutorial-total-pages">6</span>
+        </span>
+        <button id="btn-tutorial-next" class="btn btn-primary btn-small">次へ</button>
       </div>
     </div>
   </div>
