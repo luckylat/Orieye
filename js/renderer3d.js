@@ -45,8 +45,11 @@ export class Renderer3D {
     const size = Math.min(rect.width, rect.height);
     if (size <= 0) return;
     this.renderer.setSize(size, size);
-    // Frustum: 単位正方形が少し余白付きで収まる
-    const half = 0.62;
+    // 2Dオーバーレイ(pad=20px)と一致させる:
+    //   紙 [0,1] が canvas 内で size - 2*pad ピクセルを占めるように frustum を設定
+    // camera は (0.5, 0.5, 2) に配置済みなので frustum は原点中心
+    const pad = 20;
+    const half = size / (2 * (size - 2 * pad));
     this.camera.left = -half;
     this.camera.right = half;
     this.camera.top = half;

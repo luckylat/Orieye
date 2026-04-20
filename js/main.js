@@ -2,9 +2,9 @@
 // 2Dキャンバスは透明なヒットテスト層として常時重ね、視覚表示は3Dのみ
 
 import { Game } from './game.js';
-import { Renderer } from './renderer.js';
+import { Renderer } from './renderer.js?v=2';
 import { UI } from './ui.js';
-import { Renderer3D } from './renderer3d.js';
+import { Renderer3D } from './renderer3d.js?v=2';
 import { getPuzzlesByDifficulty, Difficulty } from './puzzle.js';
 import { clipLineToSquare } from './geometry.js';
 

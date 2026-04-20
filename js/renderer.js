@@ -83,38 +83,11 @@ export class Renderer {
     return Math.hypot(x - px, y - py);
   }
 
-  render(paper, targetSegments = [], matched = []) {
+  // 3Dビューの上に重ねる透明オーバーレイとして、
+  // インタラクション表示（ガイド/ホバー/選択/参照点）のみを描画する
+  render(paper, _targetSegments = [], _matched = []) {
     this.clear();
-    // 背景
-    this.ctx.fillStyle = '#fffef8';
-    const pad = 20, s = this.size - pad * 2;
-    this.ctx.fillRect(pad, pad, s, s);
-
-    // 辺
-    for (const e of paper.edges) {
-      this._drawSegment(e.p1, e.p2, { color: '#222', width: 3 });
-    }
-    // 折り目
-    for (let i = 0; i < paper.creases.length; i++) {
-      const c = paper.creases[i];
-      const isActive = this.activeFoldLine &&
-        paper.creaseLines[i] && paper.creaseLines[i].equals(this.activeFoldLine);
-      this._drawSegment(c.p1, c.p2, {
-        color: isActive ? '#a05ed0' : '#888',
-        width: isActive ? 3 : 2
-      });
-    }
-    // ターゲット
-    for (let i = 0; i < targetSegments.length; i++) {
-      const seg = targetSegments[i];
-      if (!seg) continue;
-      this._drawSegment(seg.p1, seg.p2, {
-        color: matched[i] ? '#2a7' : '#e33',
-        width: 3,
-        dash: matched[i] ? null : [6, 6]
-      });
-    }
-    // ガイド線
+    // ガイド線（折り軸プレビュー）
     if (this.guideLine) {
       const seg = this.guideLine._seg;
       if (seg) this._drawSegment(seg.p1, seg.p2, {
@@ -127,11 +100,11 @@ export class Renderer {
         color: '#369', width: 4
       });
     }
-    // ハイライト線
+    // 選択済み線
     for (const seg of this.highlightedLines) {
       this._drawSegment(seg.p1, seg.p2, { color: '#39f', width: 4 });
     }
-    // 参照点
+    // 参照点（クリック対象が見えるように）
     for (const p of paper.points) {
       this._drawPoint(p, { color: '#555', radius: 3 });
     }
@@ -139,7 +112,7 @@ export class Renderer {
     if (this.hoveredPoint) {
       this._drawPoint(this.hoveredPoint, { color: '#39f', radius: 6 });
     }
-    // ハイライト点
+    // 選択済み点
     for (const p of this.highlightedPoints) {
       this._drawPoint(p, { color: '#39f', radius: 6 });
     }
