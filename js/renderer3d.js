@@ -1,0 +1,270 @@
+// renderer3d.js - Three.js による3D折り紙レンダラ
+// v2 ミニマル実装：折り畳み状態の静的表示 + 折りアニメーション
+
+import * as THREE from 'three';
+import { splitPolygonAlongLine, computeFoldedRegions } from './split-geometry.js';
+
+const PAPER_FRONT = 0xfef9e7; // クリーム
+const PAPER_BACK = 0xd4817a;  // サーモン
+const LAYER_Z = 0.002;         // レイヤー間の z オフセット
+
+export class Renderer3D {
+  constructor(container) {
+    this.container = container;
+    this.isAnimating = false;
+    this.animationId = null;
+
+    this.scene = new THREE.Scene();
+    this.paperGroup = new THREE.Group();
+    this.lineGroup = new THREE.Group();
+    this.scene.add(this.paperGroup);
+    this.scene.add(this.lineGroup);
+
+    // Lights
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    const dir = new THREE.DirectionalLight(0xffffff, 0.6);
+    dir.position.set(1, 1, 3);
+    this.scene.add(dir);
+
+    // Orthographic camera centered on (0.5, 0.5)
+    this.camera = new THREE.OrthographicCamera(-0.7, 0.7, 0.7, -0.7, 0.1, 100);
+    this.camera.position.set(0.5, 0.5, 2);
+    this.camera.lookAt(0.5, 0.5, 0);
+
+    // Renderer
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    this.renderer.setPixelRatio(window.devicePixelRatio);
+    this.renderer.setClearColor(0xf4efe4, 1);
+    container.appendChild(this.renderer.domElement);
+
+    this.resize();
+  }
+
+  resize() {
+    const rect = this.container.getBoundingClientRect();
+    const size = Math.min(rect.width, rect.height);
+    if (size <= 0) return;
+    this.renderer.setSize(size, size);
+    // Frustum: 単位正方形が少し余白付きで収まる
+    const half = 0.62;
+    this.camera.left = -half;
+    this.camera.right = half;
+    this.camera.top = half;
+    this.camera.bottom = -half;
+    this.camera.updateProjectionMatrix();
+    this._draw();
+  }
+
+  dispose() {
+    this._cancel();
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentNode) {
+      this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
+    }
+  }
+
+  _cancel() {
+    if (this.animationId) cancelAnimationFrame(this.animationId);
+    this.animationId = null;
+    this.isAnimating = false;
+  }
+
+  _draw() {
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  // === メッシュ構築 ===
+
+  _clearGroup(group) {
+    while (group.children.length > 0) {
+      const c = group.children[0];
+      c.geometry?.dispose();
+      c.material?.dispose();
+      group.remove(c);
+    }
+  }
+
+  // 凸多角形 → BufferGeometry（fan triangulation）
+  _polyGeometry(verts) {
+    const geom = new THREE.BufferGeometry();
+    if (verts.length < 3) return geom;
+    const positions = new Float32Array(verts.length * 3);
+    for (let i = 0; i < verts.length; i++) {
+      positions[i * 3] = verts[i].x;
+      positions[i * 3 + 1] = verts[i].y;
+      positions[i * 3 + 2] = 0;
+    }
+    const indices = [];
+    for (let i = 1; i < verts.length - 1; i++) indices.push(0, i, i + 1);
+    geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+    return geom;
+  }
+
+  // 表・裏の Mesh を2枚作る（flipped なら色を入れ替え）
+  _meshPair(geom, flipped = false) {
+    const front = flipped ? PAPER_BACK : PAPER_FRONT;
+    const back = flipped ? PAPER_FRONT : PAPER_BACK;
+    const mf = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
+      color: front, side: THREE.FrontSide, roughness: 0.8
+    }));
+    const mb = new THREE.Mesh(geom.clone(), new THREE.MeshStandardMaterial({
+      color: back, side: THREE.BackSide, roughness: 0.8
+    }));
+    return [mf, mb];
+  }
+
+  _rebuildLines(paper, targetSegs, matched) {
+    this._clearGroup(this.lineGroup);
+    const z = 0.003; // above paper layers
+
+    const add = (p1, p2, color, dashed = false) => {
+      const g = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(p1.x, p1.y, z),
+        new THREE.Vector3(p2.x, p2.y, z)
+      ]);
+      const mat = dashed
+        ? new THREE.LineDashedMaterial({ color, dashSize: 0.05, gapSize: 0.03 })
+        : new THREE.LineBasicMaterial({ color });
+      const line = new THREE.Line(g, mat);
+      if (dashed) line.computeLineDistances();
+      this.lineGroup.add(line);
+    };
+
+    for (const e of paper.edges) add(e.p1, e.p2, 0x333333);
+    for (const c of paper.creases) add(c.p1, c.p2, 0x888888);
+    if (targetSegs) {
+      for (let i = 0; i < targetSegs.length; i++) {
+        const seg = targetSegs[i];
+        if (!seg) continue;
+        const col = matched?.[i] ? 0x2a7a2a : 0xd94040;
+        add(seg.p1, seg.p2, col, !matched?.[i]);
+      }
+    }
+  }
+
+  // === 描画API ===
+
+  // 折り畳み無し or 折り畳み済みの静的表示
+  render(paper, targetSegs, matched) {
+    this._cancel();
+    this._clearGroup(this.paperGroup);
+    const regions = computeFoldedRegions(paper.foldStack);
+    for (let i = 0; i < regions.length; i++) {
+      const g = this._polyGeometry(regions[i].verts);
+      if (!g.attributes.position) continue;
+      for (const m of this._meshPair(g, regions[i].flipped)) {
+        m.position.z = i * LAYER_Z;
+        this.paperGroup.add(m);
+      }
+    }
+    this._rebuildLines(paper, targetSegs, matched);
+    this._draw();
+  }
+
+  // === 折りアニメーション ===
+  //
+  // 入力:
+  //   foldSeg: 折り軸の線分 (p1, p2 は Point)
+  //   foldLine: 折り軸の Line ({a, b, c})
+  //   paper: foldStack が **新しい折りを追加する前の** 状態
+  //   foldSide: +1 = 正側を折る, -1 = 負側を折る
+  //   stayFolded: true なら 0→π で止まる, false なら 0→π→0
+  //
+  // 内部処理:
+  //   1. 現在の foldStack から リージョン群を計算
+  //   2. 各リージョンを foldLine で分割 → static/fold
+  //   3. static は paperGroup に追加（既存の z-stack 位置）
+  //   4. fold は pivotGroup に追加（軸中点周りに回転）
+  //   5. requestAnimationFrame で angle を更新
+  async animateFold(foldSeg, foldLine, paper, targetSegs, matched,
+                    { foldSide = 1, stayFolded = true, duration = 500 } = {}) {
+    if (this.isAnimating) return;
+    this.isAnimating = true;
+    this._clearGroup(this.paperGroup);
+    this._rebuildLines(paper, targetSegs, matched);
+
+    const regions = computeFoldedRegions(paper.foldStack);
+
+    // 折り軸の幾何情報
+    const p1 = new THREE.Vector3(foldSeg.p1.x, foldSeg.p1.y, 0);
+    const p2 = new THREE.Vector3(foldSeg.p2.x, foldSeg.p2.y, 0);
+    const mid = p1.clone().add(p2).multiplyScalar(0.5);
+    const axis = p2.clone().sub(p1).normalize();
+
+    const pivot = new THREE.Group();
+    pivot.position.copy(mid);
+
+    const foldMeshes = []; // [{ geom, flipped }]
+    const foldVertsAll = [];
+
+    for (let i = 0; i < regions.length; i++) {
+      const r = regions[i];
+      const { pos, neg } = splitPolygonAlongLine(r.verts, foldLine);
+      const staticPoly = foldSide === 1 ? neg : pos;
+      const foldPoly = foldSide === 1 ? pos : neg;
+
+      if (staticPoly.length >= 3) {
+        const g = this._polyGeometry(staticPoly);
+        if (g.attributes.position) {
+          for (const m of this._meshPair(g, r.flipped)) {
+            m.position.z = i * LAYER_Z;
+            this.paperGroup.add(m);
+          }
+        }
+      }
+      if (foldPoly.length >= 3) {
+        foldMeshes.push({ geom: this._polyGeometry(foldPoly), flipped: r.flipped });
+        foldVertsAll.push(...foldPoly);
+      }
+    }
+
+    // 折られる層は順序が反転する（物理的に裏返る）
+    foldMeshes.reverse();
+    for (let j = 0; j < foldMeshes.length; j++) {
+      const { geom, flipped } = foldMeshes[j];
+      if (!geom.attributes.position) continue;
+      for (const m of this._meshPair(geom, flipped)) {
+        m.position.z = (regions.length + j) * LAYER_Z;
+        m.position.sub(mid);
+        pivot.add(m);
+      }
+    }
+    this.paperGroup.add(pivot);
+
+    // 回転方向: fold 領域の重心が軸のどちら側か
+    const rotSign = this._rotSign(axis, foldVertsAll, mid);
+
+    return new Promise(resolve => {
+      const start = performance.now();
+      const tick = (now) => {
+        const t = Math.min((now - start) / duration, 1);
+        const angle = stayFolded
+          ? (1 - Math.pow(1 - t, 2)) * Math.PI     // ease-out 0→π
+          : Math.sin(t * Math.PI) * Math.PI;       // 0→π→0
+        pivot.rotation.set(0, 0, 0);
+        pivot.rotateOnAxis(axis, rotSign * angle);
+        this._draw();
+        if (t < 1) {
+          this.animationId = requestAnimationFrame(tick);
+        } else {
+          this.isAnimating = false;
+          this.animationId = null;
+          resolve();
+        }
+      };
+      this.animationId = requestAnimationFrame(tick);
+    });
+  }
+
+  _rotSign(axis, foldVerts, mid) {
+    if (foldVerts.length === 0) return 1;
+    let cx = 0, cy = 0;
+    for (const v of foldVerts) { cx += v.x; cy += v.y; }
+    cx /= foldVerts.length; cy /= foldVerts.length;
+    const to = new THREE.Vector3(cx - mid.x, cy - mid.y, 0);
+    const cross = new THREE.Vector3().crossVectors(axis, to);
+    return cross.z > 0 ? 1 : -1;
+  }
+}

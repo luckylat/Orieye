@@ -4,7 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Orieye - 折り紙パズル</title>
-<link rel="stylesheet" href="./css/style.css">
+<link rel="stylesheet" href="./css/style.css?v=2">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+  }
+}
+</script>
 </head>
 <body>
 
@@ -37,10 +44,12 @@
     </div>
     <div class="game-header-right">
       <div class="fold-counter">折り回数: <span id="fold-count">0</span></div>
+      <button id="btn-toggle-3d" class="btn-3d-toggle">3D</button>
     </div>
   </div>
   <div class="canvas-container">
     <canvas id="game-canvas"></canvas>
+    <div id="canvas-3d" class="canvas-3d-container"></div>
   </div>
   <div class="game-controls">
     <div class="mode-buttons">
@@ -79,6 +88,6 @@
   </div>
 </div>
 
-<script type="module" src="./js/main.js"></script>
+<script type="module" src="./js/main.js?v=2"></script>
 </body>
 </html>

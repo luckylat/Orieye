@@ -1,15 +1,19 @@
-// main.js - エントリポイント・画面遷移
+// main.js - エントリポイント・画面遷移・2D/3D モード管理
 
 import { Game } from './game.js';
 import { Renderer } from './renderer.js';
 import { UI } from './ui.js';
+import { Renderer3D } from './renderer3d.js';
 import { PUZZLES, getPuzzlesByDifficulty, Difficulty } from './puzzle.js';
+import { clipLineToSquare } from './geometry.js';
 
 class App {
   constructor() {
     this.game = new Game();
     this.renderer = null;
     this.ui = null;
+    this.renderer3d = null;
+    this.is3DMode = false;
     this._bind();
     this.showScreen('title');
   }
@@ -31,6 +35,39 @@ class App {
       if (this.game.currentPuzzle) this._startPuzzle(this.game.currentPuzzle);
     });
     document.getElementById('btn-result-back')?.addEventListener('click', () => this.showScreen('level-select'));
+
+    document.getElementById('btn-toggle-3d')?.addEventListener('click', () => this._toggle3D());
+  }
+
+  _toggle3D() {
+    this.is3DMode = !this.is3DMode;
+    const btn = document.getElementById('btn-toggle-3d');
+    const container3d = document.getElementById('canvas-3d');
+    const canvas2d = document.getElementById('game-canvas');
+    btn.classList.toggle('active', this.is3DMode);
+    container3d.classList.toggle('active', this.is3DMode);
+
+    if (this.is3DMode) {
+      // 2D は透明にして上に重ね、クリックのヒットテスト用に残す
+      canvas2d.style.opacity = '0';
+      canvas2d.style.zIndex = '10';
+      // レイアウト適用後に初期化 / リサイズ
+      requestAnimationFrame(() => {
+        if (!this.renderer3d) this.renderer3d = new Renderer3D(container3d);
+        else this.renderer3d.resize();
+        this._render3D();
+      });
+    } else {
+      canvas2d.style.opacity = '';
+      canvas2d.style.zIndex = '';
+      if (this.ui) this.ui.redraw();
+    }
+  }
+
+  _render3D() {
+    if (!this.renderer3d || !this.game.currentPuzzle) return;
+    const matched = this.game.targetLines.map(t => this.game.paper.matchesTarget(t));
+    this.renderer3d.render(this.game.paper, this.game.targetSegments, matched);
   }
 
   showScreen(id) {
@@ -82,6 +119,7 @@ class App {
     this.game.onClearCallback = (r) => this._onClear(r);
     this.game.onFoldCallback = () => {
       if (this.ui) this.ui.redraw();
+      if (this.is3DMode) this._render3D();
     };
     if (!this.ui) this.ui = new UI(this.game, this.renderer);
     else {
@@ -90,8 +128,29 @@ class App {
       this.ui.clearSelection();
       this.ui.setMode('line-to-line');
     }
+
+    // 3D アニメーションのフック: performFold 前にアニメを再生
+    this.ui.onBeforeFold = async (line, paper, foldSide) => {
+      if (!this.is3DMode || !this.renderer3d) return;
+      const seg = clipLineToSquare(line);
+      if (!seg) return;
+      const matched = this.game.targetLines.map(t => paper.matchesTarget(t));
+      await this.renderer3d.animateFold(seg, line, paper, this.game.targetSegments, matched,
+        { foldSide, stayFolded: true, duration: 500 });
+    };
+    // 折り状態が変わったら 3D を再描画
+    this.ui.onFoldAlongChange = () => {
+      if (this.is3DMode) this._render3D();
+    };
+
     document.getElementById('puzzle-name').textContent = puzzle.name;
     this.ui.redraw();
+    if (this.is3DMode) {
+      requestAnimationFrame(() => {
+        this.renderer3d?.resize();
+        this._render3D();
+      });
+    }
   }
 
   _onClear(result) {
@@ -102,8 +161,13 @@ class App {
       document.getElementById('result-min-folds').textContent = result.minFolds >= 0 ? result.minFolds : '?';
       document.getElementById('result-stars').innerHTML = this._stars(result.stars);
       this.showScreen('result');
-    }, 400);
+    }, 600);
   }
 }
 
-window.addEventListener('DOMContentLoaded', () => new App());
+function boot() { window.__app = new App(); }
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', boot);
+} else {
+  boot();
+}

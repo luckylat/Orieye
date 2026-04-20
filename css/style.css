@@ -95,6 +95,26 @@ body {
   height: 100%;
   cursor: pointer;
 }
+.canvas-3d-container {
+  position: absolute;
+  inset: 0;
+  display: none;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+}
+.canvas-3d-container.active { display: flex; }
+.canvas-3d-container canvas { display: block; }
+
+.btn-3d-toggle {
+  padding: 0.4em 0.8em;
+  border: 1px solid #bbb;
+  background: #fff;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: bold;
+}
+.btn-3d-toggle.active { background: #5a6bff; color: white; border-color: #4050d0; }
 
 .game-controls { margin-top: 0.8em; }
 .mode-buttons { display: flex; gap: 0.5em; margin-bottom: 0.5em; }
