@@ -1,10 +1,11 @@
-// main.js - エントリポイント・画面遷移・2D/3D モード管理
+// main.js - エントリポイント・画面遷移
+// 2Dキャンバスは透明なヒットテスト層として常時重ね、視覚表示は3Dのみ
 
 import { Game } from './game.js';
 import { Renderer } from './renderer.js';
 import { UI } from './ui.js';
 import { Renderer3D } from './renderer3d.js';
-import { PUZZLES, getPuzzlesByDifficulty, Difficulty } from './puzzle.js';
+import { getPuzzlesByDifficulty, Difficulty } from './puzzle.js';
 import { clipLineToSquare } from './geometry.js';
 
 class App {
@@ -13,9 +14,7 @@ class App {
     this.renderer = null;
     this.ui = null;
     this.renderer3d = null;
-    this.is3DMode = true;
     this._bind();
-    this._apply3DMode();
     this.showScreen('title');
   }
 
@@ -36,37 +35,6 @@ class App {
       if (this.game.currentPuzzle) this._startPuzzle(this.game.currentPuzzle);
     });
     document.getElementById('btn-result-back')?.addEventListener('click', () => this.showScreen('level-select'));
-
-    document.getElementById('btn-toggle-3d')?.addEventListener('click', () => this._toggle3D());
-  }
-
-  _apply3DMode() {
-    const btn = document.getElementById('btn-toggle-3d');
-    const container3d = document.getElementById('canvas-3d');
-    const canvas2d = document.getElementById('game-canvas');
-    btn?.classList.toggle('active', this.is3DMode);
-    container3d?.classList.toggle('active', this.is3DMode);
-    if (canvas2d) {
-      // 3Dモード時は2Dを透明にしてヒットテスト用に上に重ねる
-      canvas2d.style.opacity = this.is3DMode ? '0' : '';
-      canvas2d.style.zIndex = this.is3DMode ? '10' : '';
-    }
-  }
-
-  _toggle3D() {
-    this.is3DMode = !this.is3DMode;
-    this._apply3DMode();
-    if (this.is3DMode) {
-      // レイアウト適用後に初期化 / リサイズ
-      requestAnimationFrame(() => {
-        const container3d = document.getElementById('canvas-3d');
-        if (!this.renderer3d) this.renderer3d = new Renderer3D(container3d);
-        else this.renderer3d.resize();
-        this._render3D();
-      });
-    } else {
-      if (this.ui) this.ui.redraw();
-    }
   }
 
   _render3D() {
@@ -124,7 +92,7 @@ class App {
     this.game.onClearCallback = (r) => this._onClear(r);
     this.game.onFoldCallback = () => {
       if (this.ui) this.ui.redraw();
-      if (this.is3DMode) this._render3D();
+      this._render3D();
     };
     if (!this.ui) this.ui = new UI(this.game, this.renderer);
     else {
@@ -136,28 +104,23 @@ class App {
 
     // 3D アニメーションのフック: performFold 前にアニメを再生
     this.ui.onBeforeFold = async (line, paper, foldSide) => {
-      if (!this.is3DMode || !this.renderer3d) return;
+      if (!this.renderer3d) return;
       const seg = clipLineToSquare(line);
       if (!seg) return;
       const matched = this.game.targetLines.map(t => paper.matchesTarget(t));
       await this.renderer3d.animateFold(seg, line, paper, this.game.targetSegments, matched,
         { foldSide, stayFolded: true, duration: 500 });
     };
-    // 折り状態が変わったら 3D を再描画
-    this.ui.onFoldAlongChange = () => {
-      if (this.is3DMode) this._render3D();
-    };
+    this.ui.onFoldAlongChange = () => this._render3D();
 
     document.getElementById('puzzle-name').textContent = puzzle.name;
     this.ui.redraw();
-    if (this.is3DMode) {
-      requestAnimationFrame(() => {
-        const container3d = document.getElementById('canvas-3d');
-        if (!this.renderer3d) this.renderer3d = new Renderer3D(container3d);
-        else this.renderer3d.resize();
-        this._render3D();
-      });
-    }
+    requestAnimationFrame(() => {
+      const container3d = document.getElementById('canvas-3d');
+      if (!this.renderer3d) this.renderer3d = new Renderer3D(container3d);
+      else this.renderer3d.resize();
+      this._render3D();
+    });
   }
 
   _onClear(result) {
