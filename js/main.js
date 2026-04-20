@@ -13,8 +13,9 @@ class App {
     this.renderer = null;
     this.ui = null;
     this.renderer3d = null;
-    this.is3DMode = false;
+    this.is3DMode = true;
     this._bind();
+    this._apply3DMode();
     this.showScreen('title');
   }
 
@@ -39,27 +40,31 @@ class App {
     document.getElementById('btn-toggle-3d')?.addEventListener('click', () => this._toggle3D());
   }
 
-  _toggle3D() {
-    this.is3DMode = !this.is3DMode;
+  _apply3DMode() {
     const btn = document.getElementById('btn-toggle-3d');
     const container3d = document.getElementById('canvas-3d');
     const canvas2d = document.getElementById('game-canvas');
-    btn.classList.toggle('active', this.is3DMode);
-    container3d.classList.toggle('active', this.is3DMode);
+    btn?.classList.toggle('active', this.is3DMode);
+    container3d?.classList.toggle('active', this.is3DMode);
+    if (canvas2d) {
+      // 3Dモード時は2Dを透明にしてヒットテスト用に上に重ねる
+      canvas2d.style.opacity = this.is3DMode ? '0' : '';
+      canvas2d.style.zIndex = this.is3DMode ? '10' : '';
+    }
+  }
 
+  _toggle3D() {
+    this.is3DMode = !this.is3DMode;
+    this._apply3DMode();
     if (this.is3DMode) {
-      // 2D は透明にして上に重ね、クリックのヒットテスト用に残す
-      canvas2d.style.opacity = '0';
-      canvas2d.style.zIndex = '10';
       // レイアウト適用後に初期化 / リサイズ
       requestAnimationFrame(() => {
+        const container3d = document.getElementById('canvas-3d');
         if (!this.renderer3d) this.renderer3d = new Renderer3D(container3d);
         else this.renderer3d.resize();
         this._render3D();
       });
     } else {
-      canvas2d.style.opacity = '';
-      canvas2d.style.zIndex = '';
       if (this.ui) this.ui.redraw();
     }
   }
@@ -147,7 +152,9 @@ class App {
     this.ui.redraw();
     if (this.is3DMode) {
       requestAnimationFrame(() => {
-        this.renderer3d?.resize();
+        const container3d = document.getElementById('canvas-3d');
+        if (!this.renderer3d) this.renderer3d = new Renderer3D(container3d);
+        else this.renderer3d.resize();
         this._render3D();
       });
     }
