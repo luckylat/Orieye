@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>Orieye Tests</title>
+<style>
+  body { font-family: sans-serif; padding: 1em; max-width: 900px; margin: auto; }
+  h1 { margin: 0 0 0.5em 0; }
+  #summary { padding: 0.5em; background: #eee; border-radius: 4px; font-weight: bold; margin-bottom: 1em; }
+  .suite { border-top: 1px solid #ddd; margin-top: 1em; padding-top: 0.5em; }
+  h3 { margin: 0.2em 0; color: #333; }
+  .test { padding: 2px 0; }
+  .test.pass { color: #2a7; }
+  .test.fail { color: #c33; }
+  .mark { font-weight: bold; margin-right: 4px; }
+  pre { background: #fee; padding: 4px 8px; margin: 4px 0 0 1.5em; font-size: 0.85em; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Orieye Tests</h1>
+<div id="summary">Loading...</div>
+<div id="results"></div>
+
+<script type="module">
+  import './test-geometry.js';
+  import './test-split-geometry.js';
+  import './test-paper.js';
+  import './test-game.js';
+  import { renderResults, getSummary } from './test-runner.js';
+  renderResults(document.getElementById('results'));
+  document.getElementById('summary').textContent = getSummary();
+</script>
+</body>
+</html>
