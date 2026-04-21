@@ -125,6 +125,9 @@ export class Segment {
     if (!this._line) this._line = Line.fromTwoPoints(this.p1, this.p2);
     return this._line;
   }
+  midpoint() {
+    return new Point((this.p1.x + this.p2.x) / 2, (this.p1.y + this.p2.y) / 2);
+  }
 }
 
 export function isInUnitSquare(p, eps = 1e-9) {

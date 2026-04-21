@@ -185,14 +185,15 @@ export class UI {
     if (this.pendingBisectors) {
       // クリック位置に最も近い候補を採用
       let best = null, bestD = Infinity;
-      for (const c of this.pendingBisectors) {
+      for (const c of this.pendingBisectors.candidates) {
         const seg = clipLineToSquare(c);
         if (!seg) continue;
         const d = this.renderer.distanceToSegment(seg, px, py);
         if (d < bestD) { bestD = d; best = c; }
       }
+      const firstSel = this.pendingBisectors.firstSel;
       this.pendingBisectors = null;
-      if (best) await this._doFold(best);
+      if (best) await this._doFold(best, firstSel);
       return;
     }
 
@@ -214,9 +215,9 @@ export class UI {
           return;
         }
         if (candidates.length === 1) {
-          await this._doFold(candidates[0]);
+          await this._doFold(candidates[0], first);
         } else {
-          this.pendingBisectors = candidates;
+          this.pendingBisectors = { candidates, firstSel: first };
           this._setStatus('候補が複数あります。作りたい折り軸に近い位置をクリック');
         }
       }
@@ -240,16 +241,45 @@ export class UI {
           this._setStatus('折り線を計算できません。');
           return;
         }
-        await this._doFold(line);
+        await this._doFold(line, first);
       }
     }
     this._updateStatus();
     this.redraw();
   }
 
-  async _doFold(line) {
-    // 折り重ねの表面/裏面判定（foldSide）: クリック位置で決めるのが理想だが簡略化
-    const foldSide = 1;
+  // 最初に選んだ辺/点が折り線のどちら側かで、折る方向 (+1/-1) を決める
+  // → 1番目の選択側が折られる(上に重なる) のが直感的な動き
+  _computeFoldSide(foldLine, firstSel) {
+    if (!firstSel) return 1;
+    // Point: 座標の符号で判定
+    if (firstSel.x !== undefined && firstSel.y !== undefined) {
+      const s = foldLine.a * firstSel.x + foldLine.b * firstSel.y + foldLine.c;
+      return s > 0 ? 1 : -1;
+    }
+    // Line: 対応するセグメント中点の符号で判定
+    const paper = this.game.paper;
+    const allLines = paper.getAllLines();
+    const allSegs = paper.getAllSegments();
+    for (let i = 0; i < allLines.length; i++) {
+      if (allLines[i].equals(firstSel)) {
+        const mid = allSegs[i].midpoint();
+        const s = foldLine.a * mid.x + foldLine.b * mid.y + foldLine.c;
+        return s > 0 ? 1 : -1;
+      }
+    }
+    return 1;
+  }
+
+  async _doFold(line, firstSel) {
+    const foldSide = this._computeFoldSide(line, firstSel);
+    // 物理的に折れない(現在の紙形状を横切らない)折りは拒否
+    if (!this.game.paper.canFold(line)) {
+      this.clearSelection();
+      this.redraw();
+      this._setStatus('その折り線は現在の紙を横切っていません。');
+      return;
+    }
     if (this.onBeforeFold) {
       this.game.isAnimating = true;
       try { await this.onBeforeFold(line, this.game.paper, foldSide); }

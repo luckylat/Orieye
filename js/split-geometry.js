@@ -68,7 +68,8 @@ export function computeFoldedRegions(foldStack) {
   }];
 
   for (const { line, foldSide } of foldStack) {
-    const nextRegions = [];
+    const staticRegions = [];
+    const foldRegions = [];
     for (const region of regions) {
       const { pos, neg } = splitPolygonAlongLine(region.verts, line);
       // foldSide=+1 なら正側を折る(反射)、負側は残す
@@ -77,26 +78,30 @@ export function computeFoldedRegions(foldStack) {
       const foldPoly = foldSide === 1 ? pos : neg;
 
       if (staticPoly.length >= 3) {
-        nextRegions.push({
+        staticRegions.push({
           verts: staticPoly,
           flipped: region.flipped,
           reflections: region.reflections
         });
       }
       if (foldPoly.length >= 3) {
-        // 折られた側は line で反射
+        // 折られた側は line で反射。反射は winding 順を反転させるため、
+        // 法線が正しく +Z 向きになるよう reverse() で戻す
         const reflected = foldPoly.map(v => {
           const d = line.a * v.x + line.b * v.y + line.c;
           return { x: v.x - 2 * d * line.a, y: v.y - 2 * d * line.b };
         });
-        nextRegions.push({
+        reflected.reverse();
+        foldRegions.push({
           verts: reflected,
           flipped: !region.flipped,
           reflections: [...region.reflections, line]
         });
       }
     }
-    regions = nextRegions;
+    // 物理的な折り畳みで fold 側のレイヤー順が反転する
+    foldRegions.reverse();
+    regions = [...staticRegions, ...foldRegions];
   }
 
   return regions;

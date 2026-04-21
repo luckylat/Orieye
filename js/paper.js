@@ -180,6 +180,16 @@ export class Paper {
     return this.getAllLines().some(l => l.equals(targetLine));
   }
 
+  // line が現在の物理的な紙形状(foldStack 適用後のリージョン群)の少なくとも1つを横切るか
+  // foldStack が空の場合は単位正方形を横切れば OK
+  canFold(line) {
+    if (this.foldStack.length === 0) {
+      return !!clipLineToSquare(line);
+    }
+    const regions = computeFoldedRegions(this.foldStack);
+    return regions.some(r => lineIntersectsPolygon(line, r.verts));
+  }
+
   getFoldCount() {
     return this.foldCount;
   }
