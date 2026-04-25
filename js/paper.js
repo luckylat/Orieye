@@ -1,8 +1,8 @@
 // paper.js - 折り紙の状態管理
 // 4辺 + 折り目 + 参照点 + 履歴 + foldStack
 
-import { Point, Line, Segment, clipLineToSquare, isInUnitSquare } from './geometry.js';
-import { computeFoldedRegions, lineIntersectsPolygon } from './split-geometry.js';
+import { Point, Line, Segment, clipLineToSquare, isInUnitSquare, EPS } from './geometry.js';
+import { computeFoldedRegions, lineIntersectsPolygon, clipLineToPolygon, reflectPointAcrossLine } from './split-geometry.js';
 
 export class Paper {
   constructor() {
@@ -52,11 +52,30 @@ export class Paper {
   }
 
   // 内部: 折り目1本を追加（履歴/foldCount は触らない）
+  // 単位正方形でクリップした全長セグメントを格納
   _addCreaseLine(line) {
     if (this.lineExists(line)) return false;
     const seg = clipLineToSquare(line);
     if (!seg) return false;
+    return this._addCreaseSegmentInternal(seg, line, /*allowDupLine=*/false);
+  }
 
+  // 内部: 折り目1本を任意セグメントで追加（同じ line に対し複数セグメント可）
+  // 同じ line+セグメント対が既に存在する場合のみスキップ
+  _addCreaseSegmentInternal(segData, line, allowDupLine = true) {
+    const p1 = new Point(segData.p1.x, segData.p1.y);
+    const p2 = new Point(segData.p2.x, segData.p2.y);
+    if (p1.equals(p2)) return false;
+    if (!allowDupLine && this.lineExists(line)) return false;
+    // 完全一致セグメント（同じ line で同じ端点）はスキップ
+    for (let i = 0; i < this.creaseLines.length; i++) {
+      if (!this.creaseLines[i].equals(line)) continue;
+      const ex = this.creases[i];
+      if ((ex.p1.equals(p1) && ex.p2.equals(p2)) || (ex.p1.equals(p2) && ex.p2.equals(p1))) {
+        return false;
+      }
+    }
+    const seg = new Segment(p1, p2);
     this.creases.push(seg);
     this.creaseLines.push(line);
 
@@ -68,8 +87,8 @@ export class Paper {
         this.points.push(pt);
       }
     }
-    if (!this.pointExists(seg.p1)) this.points.push(seg.p1);
-    if (!this.pointExists(seg.p2)) this.points.push(seg.p2);
+    if (!this.pointExists(p1)) this.points.push(p1);
+    if (!this.pointExists(p2)) this.points.push(p2);
     return true;
   }
 
@@ -102,26 +121,23 @@ export class Paper {
       foldStackLen: this.foldStack.length
     });
 
-    if (this.foldStack.length === 0) {
-      this._addCreaseLine(line);
-    } else {
-      // 各リージョンの反射チェインを取得し、line と交わるものについて逆変換
-      const regions = computeFoldedRegions(this.foldStack);
-      const originalLines = [];
-      for (const region of regions) {
-        if (!lineIntersectsPolygon(line, region.verts)) continue;
-        // 表示座標 → 原紙座標: reflections を逆順に適用
-        let l = line;
-        for (let i = region.reflections.length - 1; i >= 0; i--) {
-          l = Line.reflectLine(l, region.reflections[i]);
-        }
-        if (!originalLines.some(x => x.equals(l))) {
-          originalLines.push(l);
-        }
+    // 各リージョンに対し、表示座標の fold line を原紙座標に逆変換し、
+    // そのリージョンの原紙ポリゴンでクリップした「部分セグメント」を crease として追加。
+    // foldStack 空のときも 1 リージョン(単位正方形)としてこの経路を通る。
+    const regions = computeFoldedRegions(this.foldStack);
+    for (const region of regions) {
+      if (!lineIntersectsPolygon(line, region.verts)) continue;
+      // 表示座標 → 原紙座標: reflections を逆順に適用
+      let origLine = line;
+      let origVerts = region.verts;
+      for (let i = region.reflections.length - 1; i >= 0; i--) {
+        const m = region.reflections[i];
+        origLine = Line.reflectLine(origLine, m);
+        origVerts = origVerts.map(v => reflectPointAcrossLine(v, m));
       }
-      for (const l of originalLines) {
-        this._addCreaseLine(l);
-      }
+      const seg = clipLineToPolygon(origLine, origVerts);
+      if (!seg) continue;
+      this._addCreaseSegmentInternal(seg, origLine, /*allowDupLine=*/true);
     }
 
     this.foldStack.push({ line, foldSide });
@@ -176,8 +192,18 @@ export class Paper {
     return Line.perpendicularBisector(p1, p2);
   }
 
+  // target line が対応する unit-square 内の線分について、
+  // 紙上の (辺 + 折り目) セグメント群の和集合で完全に被覆されるか
   matchesTarget(targetLine) {
-    return this.getAllLines().some(l => l.equals(targetLine));
+    const targetSeg = clipLineToSquare(targetLine);
+    if (!targetSeg) return false;
+    const allLines = this.getAllLines();
+    const allSegs = this.getAllSegments();
+    const collinear = [];
+    for (let i = 0; i < allLines.length; i++) {
+      if (allLines[i].equals(targetLine)) collinear.push(allSegs[i]);
+    }
+    return segmentsCoverTarget(collinear, targetSeg);
   }
 
   // line が現在の物理的な紙形状(foldStack 適用後のリージョン群)の少なくとも1つを横切るか
@@ -193,4 +219,33 @@ export class Paper {
   getFoldCount() {
     return this.foldCount;
   }
+}
+
+// segs (collinear with target) の和集合が target を被覆するか判定
+function segmentsCoverTarget(segs, target) {
+  if (segs.length === 0) return false;
+  const dx = target.p2.x - target.p1.x;
+  const dy = target.p2.y - target.p1.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 < EPS) return false;
+  const tol = 1e-7;
+  // 各 seg を target 上のパラメータ t に投影
+  const intervals = segs.map(s => {
+    const t1 = ((s.p1.x - target.p1.x) * dx + (s.p1.y - target.p1.y) * dy) / len2;
+    const t2 = ((s.p2.x - target.p1.x) * dx + (s.p2.y - target.p1.y) * dy) / len2;
+    return [Math.min(t1, t2), Math.max(t1, t2)];
+  });
+  intervals.sort((a, b) => a[0] - b[0]);
+  // 隣接（ギャップ <= tol）はマージ
+  const merged = [intervals[0].slice()];
+  for (let i = 1; i < intervals.length; i++) {
+    const last = merged[merged.length - 1];
+    if (intervals[i][0] <= last[1] + tol) {
+      last[1] = Math.max(last[1], intervals[i][1]);
+    } else {
+      merged.push(intervals[i].slice());
+    }
+  }
+  // マージ後のいずれか一区間が [0,1] を含むか
+  return merged.some(([lo, hi]) => lo <= tol && hi >= 1 - tol);
 }

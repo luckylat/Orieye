@@ -43,6 +43,46 @@ export function splitPolygonAlongLine(verts, lineEq) {
   return { pos, neg };
 }
 
+// 直線 lineEq を凸ポリゴン verts でクリップ
+// 戻り: { p1: {x,y}, p2: {x,y} } または null
+export function clipLineToPolygon(lineEq, verts) {
+  if (verts.length < 3) return null;
+  const pts = [];
+  for (let i = 0; i < verts.length; i++) {
+    const a = verts[i], b = verts[(i + 1) % verts.length];
+    const sa = lineEq.a * a.x + lineEq.b * a.y + lineEq.c;
+    const sb = lineEq.a * b.x + lineEq.b * b.y + lineEq.c;
+    if (Math.abs(sa) < EPS) pts.push({ x: a.x, y: a.y });
+    if ((sa > EPS && sb < -EPS) || (sa < -EPS && sb > EPS)) {
+      const t = sa / (sa - sb);
+      pts.push({ x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
+    }
+  }
+  if (pts.length < 2) return null;
+  const uniq = [];
+  for (const p of pts) {
+    if (!uniq.some(q => Math.abs(p.x - q.x) < 1e-7 && Math.abs(p.y - q.y) < 1e-7)) uniq.push(p);
+  }
+  if (uniq.length < 2) return null;
+  // 最も離れた2点
+  let best = [uniq[0], uniq[1]];
+  let bestD = Math.hypot(uniq[0].x - uniq[1].x, uniq[0].y - uniq[1].y);
+  for (let i = 0; i < uniq.length; i++) {
+    for (let j = i + 1; j < uniq.length; j++) {
+      const d = Math.hypot(uniq[i].x - uniq[j].x, uniq[i].y - uniq[j].y);
+      if (d > bestD) { bestD = d; best = [uniq[i], uniq[j]]; }
+    }
+  }
+  if (bestD < EPS) return null;
+  return { p1: best[0], p2: best[1] };
+}
+
+// 点 p を line で反射 (a^2+b^2=1 正規化済み前提)
+export function reflectPointAcrossLine(p, line) {
+  const d = line.a * p.x + line.b * p.y + line.c;
+  return { x: p.x - 2 * d * line.a, y: p.y - 2 * d * line.b };
+}
+
 // 直線 lineEq が凸ポリゴン verts の内部を横断するか
 export function lineIntersectsPolygon(lineEq, verts) {
   if (verts.length < 3) return false;
