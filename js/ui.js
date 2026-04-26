@@ -184,16 +184,21 @@ export class UI {
     // 二等分線候補から選ぶ状態
     if (this.pendingBisectors) {
       // クリック位置に最も近い候補を採用
-      let best = null, bestD = Infinity;
-      for (const c of this.pendingBisectors.candidates) {
-        const seg = clipLineToSquare(c);
+      let best = null, bestD = Infinity, bestIdx = -1;
+      const cands = this.pendingBisectors.candidates;
+      for (let i = 0; i < cands.length; i++) {
+        const seg = clipLineToSquare(cands[i]);
         if (!seg) continue;
         const d = this.renderer.distanceToSegment(seg, px, py);
-        if (d < bestD) { bestD = d; best = c; }
+        if (d < bestD) { bestD = d; best = cands[i]; bestIdx = i; }
       }
-      const firstSel = this.pendingBisectors.firstSel;
+      const { firstSel, secondSel } = this.pendingBisectors;
       this.pendingBisectors = null;
-      if (best) await this._doFold(best, firstSel);
+      if (best) {
+        const gesture = { type: 'll', l1: { a: firstSel.a, b: firstSel.b, c: firstSel.c },
+                          l2: { a: secondSel.a, b: secondSel.b, c: secondSel.c }, idx: bestIdx };
+        await this._doFold(best, firstSel, gesture);
+      }
       return;
     }
 
@@ -215,9 +220,11 @@ export class UI {
           return;
         }
         if (candidates.length === 1) {
-          await this._doFold(candidates[0], first);
+          const gesture = { type: 'll', l1: { a: first.a, b: first.b, c: first.c },
+                            l2: { a: hit.line.a, b: hit.line.b, c: hit.line.c }, idx: 0 };
+          await this._doFold(candidates[0], first, gesture);
         } else {
-          this.pendingBisectors = { candidates, firstSel: first };
+          this.pendingBisectors = { candidates, firstSel: first, secondSel: hit.line };
           this._setStatus('候補が複数あります。作りたい折り軸に近い位置をクリック');
         }
       }
@@ -230,7 +237,8 @@ export class UI {
         const first = this.selectedPoints[0];
         if (first.equals(hit.point)) return;
         let line = null;
-        if (this.mode === 'through-points') {
+        const type = this.mode === 'through-points' ? 'tp' : 'pp';
+        if (type === 'tp') {
           line = this.game.paper.foldThroughPoints(first, hit.point);
         } else {
           line = this.game.paper.foldPointToPoint(first, hit.point);
@@ -241,7 +249,8 @@ export class UI {
           this._setStatus('折り線を計算できません。');
           return;
         }
-        await this._doFold(line, first);
+        const gesture = { type, p1: { x: first.x, y: first.y }, p2: { x: hit.point.x, y: hit.point.y } };
+        await this._doFold(line, first, gesture);
       }
     }
     this._updateStatus();
@@ -271,7 +280,7 @@ export class UI {
     return 1;
   }
 
-  async _doFold(line, firstSel) {
+  async _doFold(line, firstSel, gesture = null) {
     const foldSide = this._computeFoldSide(line, firstSel);
     // 物理的に折れない(現在の紙形状を横切らない)折りは拒否
     if (!this.game.paper.canFold(line)) {
@@ -285,7 +294,7 @@ export class UI {
       try { await this.onBeforeFold(line, this.game.paper, foldSide); }
       finally { this.game.isAnimating = false; }
     }
-    this.game.paper.performFold(line, foldSide);
+    this.game.paper.performFold(line, foldSide, gesture);
     this.renderer.activeFoldLine = line;
     if (this.onFoldAlongChange) this.onFoldAlongChange();
     this.game.onFold();

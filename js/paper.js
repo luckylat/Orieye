@@ -113,7 +113,8 @@ export class Paper {
   // foldStack が空: 通常の折り目を1本追加
   // foldStack が非空: 反射チェインでミラー折り目を全て生成
   // 常に foldStack に push して foldCount++
-  performFold(line, foldSide = 1) {
+  // gesture: 任意。{type:'pp'|'tp'|'ll', ...} を渡すと export 時にその情報で復元できる
+  performFold(line, foldSide = 1, gesture = null) {
     this.history.push({
       creaseCount: this.creases.length,
       pointCount: this.points.length,
@@ -140,7 +141,7 @@ export class Paper {
       this._addCreaseSegmentInternal(seg, origLine, /*allowDupLine=*/true);
     }
 
-    this.foldStack.push({ line, foldSide });
+    this.foldStack.push(gesture ? { line, foldSide, gesture } : { line, foldSide });
     this.foldCount++;
     return true;
   }
@@ -221,16 +222,16 @@ export class Paper {
   }
 
   // foldStack を文字列にシリアライズ
-  // 形式: "a,b,c,foldSide;a,b,c,foldSide;..." (各値は最大15桁)
+  // 各エントリ形式（空白区切り）:
+  //   pp <p1> <p2> <foldSide>      点合わせ（垂直二等分線）
+  //   tp <p1> <p2> <foldSide>      2点通し
+  //   ll <line1> <line2> <idx> <foldSide>   辺合わせ（idx=0|1 二等分線選択）
+  //   L  <line> <foldSide>         生 line equation フォールバック
+  // <p>:    "x,y"   (有理数なら "n/d"、整数なら整数、その他は小数)
+  // <line>: "a,b,c"
+  // エントリ間は ";" 区切り。
   exportFoldStack() {
-    const fmt = (n) => {
-      // 数値を短く保つ。整数なら整数、それ以外は最大15桁
-      if (Number.isInteger(n)) return String(n);
-      return Number(n.toPrecision(15)).toString();
-    };
-    return this.foldStack
-      .map(({ line, foldSide }) => `${fmt(line.a)},${fmt(line.b)},${fmt(line.c)},${foldSide}`)
-      .join(';');
+    return this.foldStack.map(serializeEntry).join(';');
   }
 
   // 文字列から foldStack を復元（reset してから順に performFold で再生）
@@ -243,25 +244,118 @@ export class Paper {
     const entries = trimmed.split(';');
     let applied = 0;
     for (let i = 0; i < entries.length; i++) {
-      const parts = entries[i].split(',').map(s => s.trim());
-      if (parts.length !== 4) {
-        return { ok: false, applied, error: `entry ${i}: expected 4 fields, got ${parts.length}` };
-      }
-      const a = Number(parts[0]), b = Number(parts[1]), c = Number(parts[2]), fs = Number(parts[3]);
-      if (![a, b, c, fs].every(Number.isFinite)) {
-        return { ok: false, applied, error: `entry ${i}: non-finite number` };
-      }
-      let line;
       try {
-        line = new Line(a, b, c);
+        replayEntry(this, entries[i].trim());
       } catch (e) {
         return { ok: false, applied, error: `entry ${i}: ${e.message}` };
       }
-      const foldSide = fs >= 0 ? 1 : -1;
-      this.performFold(line, foldSide);
       applied++;
     }
     return { ok: true, applied };
+  }
+}
+
+// --- 文字列フォーマッタ ---
+
+function gcd(a, b) { return b ? gcd(b, a % b) : a; }
+
+// 数値を「整数 / n/d / 小数」で短く表現
+function fmtRat(x, eps = 1e-9) {
+  if (Math.abs(x) < eps) return '0';
+  if (Number.isInteger(x)) return String(x);
+  for (const d of [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16, 20]) {
+    const n = Math.round(x * d);
+    if (Math.abs(x * d - n) < eps && n !== 0) {
+      const g = gcd(Math.abs(n), d);
+      return (n / g) + '/' + (d / g);
+    }
+  }
+  return Number(x.toPrecision(15)).toString();
+}
+
+function parseRat(s) {
+  const t = s.trim();
+  if (t.includes('/')) {
+    const [n, d] = t.split('/').map(Number);
+    if (!Number.isFinite(n) || !Number.isFinite(d) || d === 0) {
+      throw new Error(`bad rational: "${t}"`);
+    }
+    return n / d;
+  }
+  const v = Number(t);
+  if (!Number.isFinite(v)) throw new Error(`bad number: "${t}"`);
+  return v;
+}
+
+function fmtPt(p) { return `${fmtRat(p.x ?? p[0])},${fmtRat(p.y ?? p[1])}`; }
+function fmtLine(l) { return `${fmtRat(l.a)},${fmtRat(l.b)},${fmtRat(l.c)}`; }
+
+function parsePt(s) {
+  const parts = s.split(',');
+  if (parts.length !== 2) throw new Error(`bad point: "${s}"`);
+  return new Point(parseRat(parts[0]), parseRat(parts[1]));
+}
+
+function parseLine(s) {
+  const parts = s.split(',');
+  if (parts.length !== 3) throw new Error(`bad line: "${s}"`);
+  return new Line(parseRat(parts[0]), parseRat(parts[1]), parseRat(parts[2]));
+}
+
+function serializeEntry({ line, foldSide, gesture }) {
+  if (gesture) {
+    if (gesture.type === 'pp') {
+      return `pp ${fmtPt(gesture.p1)} ${fmtPt(gesture.p2)} ${foldSide}`;
+    }
+    if (gesture.type === 'tp') {
+      return `tp ${fmtPt(gesture.p1)} ${fmtPt(gesture.p2)} ${foldSide}`;
+    }
+    if (gesture.type === 'll') {
+      return `ll ${fmtLine(gesture.l1)} ${fmtLine(gesture.l2)} ${gesture.idx} ${foldSide}`;
+    }
+  }
+  return `L ${fmtLine(line)} ${foldSide}`;
+}
+
+function replayEntry(paper, entry) {
+  // 旧フォーマット (a,b,c,foldSide) も受理
+  if (!/^(pp|tp|ll|L)\s/.test(entry) && entry.split(',').length === 4) {
+    const [a, b, c, fs] = entry.split(',').map(Number);
+    if (![a, b, c, fs].every(Number.isFinite)) throw new Error('bad legacy entry');
+    paper.performFold(new Line(a, b, c), fs >= 0 ? 1 : -1);
+    return;
+  }
+  const tokens = entry.split(/\s+/);
+  const type = tokens[0];
+  if (type === 'pp') {
+    if (tokens.length !== 4) throw new Error('pp expects 3 args');
+    const p1 = parsePt(tokens[1]), p2 = parsePt(tokens[2]);
+    const fs = Number(tokens[3]);
+    const line = paper.foldPointToPoint(p1, p2);
+    if (!line) throw new Error('pp: same point');
+    paper.performFold(line, fs >= 0 ? 1 : -1, { type: 'pp', p1: { x: p1.x, y: p1.y }, p2: { x: p2.x, y: p2.y } });
+  } else if (type === 'tp') {
+    if (tokens.length !== 4) throw new Error('tp expects 3 args');
+    const p1 = parsePt(tokens[1]), p2 = parsePt(tokens[2]);
+    const fs = Number(tokens[3]);
+    const line = paper.foldThroughPoints(p1, p2);
+    if (!line) throw new Error('tp: same point');
+    paper.performFold(line, fs >= 0 ? 1 : -1, { type: 'tp', p1: { x: p1.x, y: p1.y }, p2: { x: p2.x, y: p2.y } });
+  } else if (type === 'll') {
+    if (tokens.length !== 5) throw new Error('ll expects 4 args');
+    const l1 = parseLine(tokens[1]), l2 = parseLine(tokens[2]);
+    const idx = Number(tokens[3]), fs = Number(tokens[4]);
+    const cands = paper.foldLineToLine(l1, l2);
+    if (!cands || cands.length === 0) throw new Error('ll: no bisector candidates');
+    const chosen = cands[Math.min(idx, cands.length - 1)];
+    paper.performFold(chosen, fs >= 0 ? 1 : -1, { type: 'll', l1: { a: l1.a, b: l1.b, c: l1.c }, l2: { a: l2.a, b: l2.b, c: l2.c }, idx });
+  } else if (type === 'L') {
+    if (tokens.length !== 3) throw new Error('L expects 2 args');
+    const line = parseLine(tokens[1]);
+    const fs = Number(tokens[2]);
+    paper.performFold(line, fs >= 0 ? 1 : -1);
+  } else {
+    throw new Error(`unknown type "${type}"`);
   }
 }
 

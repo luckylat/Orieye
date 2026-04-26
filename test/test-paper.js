@@ -167,3 +167,205 @@ describe('Paper - matchesTarget / reset', () => {
     assert.equal(p.points.length, 4);
   });
 });
+
+describe('Paper - matchesTarget セグメント被覆判定', () => {
+  it('単一の全長クリースが target を被覆する', () => {
+    const p = new Paper();
+    p.performFold(new Line(1, 0, -0.5), 1); // x=0.5
+    assert.isTrue(p.matchesTarget(new Line(1, 0, -0.5)));
+  });
+
+  it('部分クリースのみだと未被覆 (h1 バグ回帰)', () => {
+    // (0,1)→(1,0) で対角線 y=x を折り、その状態で (1,1)→(1,0) を折ると
+    // y=0.5 と x=0.5 の line は記録されるが、それぞれ半分しかセグメントが無い
+    const p = new Paper();
+    const l1 = p.foldPointToPoint(new Point(0, 1), new Point(1, 0));
+    p.performFold(l1, -1); // 左上が下右へ折られる
+    const l2 = p.foldPointToPoint(new Point(1, 1), new Point(1, 0));
+    p.performFold(l2, 1);
+
+    // 対角線は full
+    const diag = new Line(1, -1, 0);
+    assert.isTrue(p.matchesTarget(diag));
+
+    // x=0.5, y=0.5 は半分のみで未被覆
+    assert.isFalse(p.matchesTarget(new Line(1, 0, -0.5)));
+    assert.isFalse(p.matchesTarget(new Line(0, 1, -0.5)));
+  });
+
+  it('複数の半分セグメントが結合して target を被覆できる (m1 十字)', () => {
+    // line-to-line で midline x=0.5 を折る → static + folded から各半分が y=0.5 上にできる
+    const p = new Paper();
+    p.performFold(new Line(1, 0, -0.5), 1); // 縦 midline
+    p.performFold(new Line(0, 1, -0.5), 1); // 横 midline (折り後の状態で実行)
+    // 縦は1回目で full、横は半分2つで full coverage されるはず
+    assert.isTrue(p.matchesTarget(new Line(1, 0, -0.5)));
+    assert.isTrue(p.matchesTarget(new Line(0, 1, -0.5)));
+  });
+
+  it('単位正方形外の target は false', () => {
+    const p = new Paper();
+    assert.isFalse(p.matchesTarget(new Line(1, 0, -2)));
+  });
+});
+
+describe('Paper - canFold', () => {
+  it('foldStack 空: 単位正方形を横切る line は true', () => {
+    const p = new Paper();
+    assert.isTrue(p.canFold(new Line(1, 0, -0.5)));
+  });
+  it('foldStack 空: 単位正方形外の line は false', () => {
+    const p = new Paper();
+    assert.isFalse(p.canFold(new Line(1, 0, -2)));
+  });
+  it('折り後: 残った物理形状を横切る line は true', () => {
+    const p = new Paper();
+    p.performFold(new Line(1, 0, -0.5), 1); // 右半分が左半分に折られる (foldSide=1 で正側=右が折る)
+    // 残る物理形状は左半分 [0, 0.5] か、折り重なって右半分が左に来た状態
+    // x=0.25 は左半分を横切る
+    assert.isTrue(p.canFold(new Line(1, 0, -0.25)));
+  });
+  it('折り後: 物理形状の外を横切る line は false', () => {
+    const p = new Paper();
+    p.performFold(new Line(1, 0, -0.5), 1); // 右半分が折り畳まれて左に
+    // 物理的な紙は左半分のみ。x=0.75 は左半分の外なので折れない
+    assert.isFalse(p.canFold(new Line(1, 0, -0.75)));
+  });
+});
+
+describe('Paper - performFold per-region クリッピング', () => {
+  it('foldStack 非空時、pre-image はリージョンポリゴンでクリップされる', () => {
+    // h1 シーケンス: 対角線 y=x → 横 y=0.5
+    const p = new Paper();
+    const l1 = p.foldPointToPoint(new Point(0, 1), new Point(1, 0));
+    p.performFold(l1, -1);
+    const l2 = p.foldPointToPoint(new Point(1, 1), new Point(1, 0));
+    p.performFold(l2, 1);
+    // creases: 対角線 + y=0.5 の半分 + x=0.5 の半分 = 計3
+    assert.equal(p.creases.length, 3);
+    // どのセグメントも単位正方形の半分以下の長さ (対角線除く)
+    let foundHalfYHalf = false, foundHalfXHalf = false;
+    for (let i = 0; i < p.creaseLines.length; i++) {
+      const line = p.creaseLines[i];
+      const seg = p.creases[i];
+      const len = Math.hypot(seg.p2.x - seg.p1.x, seg.p2.y - seg.p1.y);
+      if (line.equals(new Line(0, 1, -0.5))) {
+        // y=0.5 の半分
+        assert.ok(Math.abs(len - 0.5) < 1e-7, 'y=0.5 segment length should be 0.5');
+        foundHalfYHalf = true;
+      }
+      if (line.equals(new Line(1, 0, -0.5))) {
+        assert.ok(Math.abs(len - 0.5) < 1e-7, 'x=0.5 segment length should be 0.5');
+        foundHalfXHalf = true;
+      }
+    }
+    assert.isTrue(foundHalfYHalf);
+    assert.isTrue(foundHalfXHalf);
+  });
+});
+
+describe('Paper - export/import foldStack 往復', () => {
+  it('空の foldStack', () => {
+    const p = new Paper();
+    assert.equal(p.exportFoldStack(), '');
+    const r = p.importFoldStack('');
+    assert.isTrue(r.ok);
+    assert.equal(r.applied, 0);
+  });
+  it('gesture なし(performFold 直呼び) は L フォールバック形式で出力', () => {
+    const p = new Paper();
+    p.performFold(new Line(1, 0, -0.5), 1);
+    const exported = p.exportFoldStack();
+    assert.ok(exported.startsWith('L '), `expected starts with "L ", got: ${exported}`);
+  });
+  it('gesture 付き(pp) は分数形式で出力', () => {
+    const p = new Paper();
+    const l = p.foldPointToPoint(new Point(0, 0), new Point(1, 0));
+    p.performFold(l, 1, { type: 'pp', p1: { x: 0, y: 0 }, p2: { x: 1, y: 0 } });
+    const exported = p.exportFoldStack();
+    assert.equal(exported, 'pp 0,0 1,0 1');
+  });
+  it('gesture 付き(tp) は分数形式で出力', () => {
+    const p = new Paper();
+    const l = p.foldThroughPoints(new Point(0, 0), new Point(1, 1));
+    p.performFold(l, -1, { type: 'tp', p1: { x: 0, y: 0 }, p2: { x: 1, y: 1 } });
+    const exported = p.exportFoldStack();
+    assert.equal(exported, 'tp 0,0 1,1 -1');
+  });
+  it('小数点座標も分数として出力 (1/2 など)', () => {
+    const p = new Paper();
+    const l = p.foldPointToPoint(new Point(0.5, 0), new Point(0.5, 1));
+    p.performFold(l, 1, { type: 'pp', p1: { x: 0.5, y: 0 }, p2: { x: 0.5, y: 1 } });
+    const exported = p.exportFoldStack();
+    assert.equal(exported, 'pp 1/2,0 1/2,1 1');
+  });
+  it('単一エントリ(L)の往復で同じ文字列を再現', () => {
+    const p1 = new Paper();
+    p1.performFold(new Line(1, 0, -0.5), 1);
+    const exported = p1.exportFoldStack();
+    const p2 = new Paper();
+    const r = p2.importFoldStack(exported);
+    assert.isTrue(r.ok);
+    assert.equal(r.applied, 1);
+    assert.equal(p2.exportFoldStack(), exported);
+    assert.equal(p2.foldStack.length, 1);
+  });
+  it('複数エントリ + foldSide 違いの往復', () => {
+    const p1 = new Paper();
+    p1.performFold(new Line(1, 0, -0.5), 1);
+    p1.performFold(new Line(0, 1, -0.5), -1);
+    const exported = p1.exportFoldStack();
+    const p2 = new Paper();
+    const r = p2.importFoldStack(exported);
+    assert.isTrue(r.ok);
+    assert.equal(r.applied, 2);
+    assert.equal(p2.exportFoldStack(), exported);
+    assert.equal(p2.foldStack[0].foldSide, 1);
+    assert.equal(p2.foldStack[1].foldSide, -1);
+  });
+  it('h1 バグシーケンスを gesture 付きで往復、target 判定不変', () => {
+    const p1 = new Paper();
+    const l1 = p1.foldPointToPoint(new Point(0, 1), new Point(1, 0));
+    p1.performFold(l1, -1, { type: 'pp', p1: { x: 0, y: 1 }, p2: { x: 1, y: 0 } });
+    const l2 = p1.foldPointToPoint(new Point(1, 1), new Point(1, 0));
+    p1.performFold(l2, 1, { type: 'pp', p1: { x: 1, y: 1 }, p2: { x: 1, y: 0 } });
+    const exported = p1.exportFoldStack();
+    // 全て分数/整数で、小数なし
+    assert.isFalse(/\d\.\d/.test(exported), `should be rational only: ${exported}`);
+
+    const p2 = new Paper();
+    p2.importFoldStack(exported);
+    assert.isTrue(p2.matchesTarget(new Line(1, -1, 0)));
+    assert.isFalse(p2.matchesTarget(new Line(1, 0, -0.5)));
+    assert.isFalse(p2.matchesTarget(new Line(0, 1, -0.5)));
+  });
+  it('旧形式 (a,b,c,foldSide) も読める', () => {
+    const p = new Paper();
+    const r = p.importFoldStack('1,0,-0.5,1');
+    assert.isTrue(r.ok);
+    assert.equal(r.applied, 1);
+    assert.isTrue(p.lineExists(new Line(1, 0, -0.5)));
+  });
+  it('不正な入力はエラー報告', () => {
+    const p = new Paper();
+    const r = p.importFoldStack('foo bar baz');
+    assert.isFalse(r.ok);
+    assert.ok(typeof r.error === 'string');
+  });
+  it('ll gesture (辺合わせ) の往復', () => {
+    const p1 = new Paper();
+    const cands = p1.foldLineToLine(p1.edgeLines[3], p1.edgeLines[1]);
+    p1.performFold(cands[0], 1, {
+      type: 'll',
+      l1: { a: p1.edgeLines[3].a, b: p1.edgeLines[3].b, c: p1.edgeLines[3].c },
+      l2: { a: p1.edgeLines[1].a, b: p1.edgeLines[1].b, c: p1.edgeLines[1].c },
+      idx: 0
+    });
+    const exported = p1.exportFoldStack();
+    assert.ok(exported.startsWith('ll '));
+    const p2 = new Paper();
+    const r = p2.importFoldStack(exported);
+    assert.isTrue(r.ok);
+    assert.equal(p2.exportFoldStack(), exported);
+  });
+});

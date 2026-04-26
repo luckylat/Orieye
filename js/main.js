@@ -1,9 +1,9 @@
 // main.js - エントリポイント・画面遷移
 // 2Dキャンバスは透明なヒットテスト層として常時重ね、視覚表示は3Dのみ
 
-import { Game } from './game.js?v=2';
+import { Game } from './game.js?v=3';
 import { Renderer } from './renderer.js?v=3';
-import { UI } from './ui.js?v=2';
+import { UI } from './ui.js?v=3';
 import { Renderer3D } from './renderer3d.js?v=3';
 import { getPuzzlesByDifficulty, Difficulty } from './puzzle.js';
 import { clipLineToSquare } from './geometry.js';
