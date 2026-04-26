@@ -1,7 +1,7 @@
 // main.js - エントリポイント・画面遷移
 // 2Dキャンバスは透明なヒットテスト層として常時重ね、視覚表示は3Dのみ
 
-import { Game } from './game.js';
+import { Game } from './game.js?v=2';
 import { Renderer } from './renderer.js?v=3';
 import { UI } from './ui.js?v=2';
 import { Renderer3D } from './renderer3d.js?v=3';
@@ -35,6 +35,72 @@ class App {
       if (this.game.currentPuzzle) this._startPuzzle(this.game.currentPuzzle);
     });
     document.getElementById('btn-result-back')?.addEventListener('click', () => this.showScreen('level-select'));
+
+    this._bindDebugPanel();
+  }
+
+  _bindDebugPanel() {
+    const panel = document.getElementById('debug-panel');
+    const toggle = document.getElementById('btn-debug-toggle');
+    const exportEl = document.getElementById('debug-export');
+    const importEl = document.getElementById('debug-import');
+    const copyBtn = document.getElementById('btn-debug-copy');
+    const applyBtn = document.getElementById('btn-debug-apply');
+    const statusEl = document.getElementById('debug-status');
+    if (!panel || !toggle) return;
+
+    const setStatus = (msg, kind = '') => {
+      statusEl.textContent = msg;
+      statusEl.className = 'debug-status' + (kind ? ' ' + kind : '');
+    };
+
+    toggle.addEventListener('click', () => {
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) this._refreshDebugExport();
+    });
+    copyBtn?.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(exportEl.value);
+        setStatus('コピーしました', 'ok');
+      } catch (e) {
+        exportEl.select();
+        setStatus('クリップボード不可: 手動でコピーしてください', 'error');
+      }
+    });
+    applyBtn?.addEventListener('click', () => {
+      if (!this.game.currentPuzzle) {
+        setStatus('パズルを開いてください', 'error');
+        return;
+      }
+      if (this.game.isAnimating) return;
+      const str = (importEl.value || '').trim();
+      // 入力前にパズルをロードし直す（target を再取得・進捗を初期化）
+      this.game.loadPuzzle(this.game.currentPuzzle);
+      const r = this.game.paper.importFoldStack(str);
+      if (!r.ok) {
+        setStatus(`エラー: ${r.error} (適用 ${r.applied} 件)`, 'error');
+      } else {
+        setStatus(`適用 ${r.applied} 件`, 'ok');
+      }
+      if (this.ui) {
+        this.ui.renderer.activeFoldLine = this.game.paper.activeFold;
+        this.ui.clearSelection();
+        this.ui.redraw();
+      }
+      this._render3D();
+      this._refreshDebugExport();
+      // import 適用後にクリア判定
+      if (this.game.isCleared()) {
+        const res = this.game.buildResult();
+        if (this.game.onClearCallback) this.game.onClearCallback(res);
+      }
+    });
+  }
+
+  _refreshDebugExport() {
+    const exportEl = document.getElementById('debug-export');
+    if (!exportEl) return;
+    exportEl.value = this.game.paper.exportFoldStack();
   }
 
   _render3D() {
@@ -93,6 +159,7 @@ class App {
     this.game.onFoldCallback = () => {
       if (this.ui) this.ui.redraw();
       this._render3D();
+      this._refreshDebugExport();
     };
     if (!this.ui) this.ui = new UI(this.game, this.renderer);
     else {
@@ -111,7 +178,10 @@ class App {
       await this.renderer3d.animateFold(seg, line, paper, this.game.targetSegments, matched,
         { foldSide, stayFolded: true, duration: 500 });
     };
-    this.ui.onFoldAlongChange = () => this._render3D();
+    this.ui.onFoldAlongChange = () => {
+      this._render3D();
+      this._refreshDebugExport();
+    };
 
     document.getElementById('puzzle-name').textContent = puzzle.name;
     this.ui.redraw();

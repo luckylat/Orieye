@@ -219,6 +219,50 @@ export class Paper {
   getFoldCount() {
     return this.foldCount;
   }
+
+  // foldStack を文字列にシリアライズ
+  // 形式: "a,b,c,foldSide;a,b,c,foldSide;..." (各値は最大15桁)
+  exportFoldStack() {
+    const fmt = (n) => {
+      // 数値を短く保つ。整数なら整数、それ以外は最大15桁
+      if (Number.isInteger(n)) return String(n);
+      return Number(n.toPrecision(15)).toString();
+    };
+    return this.foldStack
+      .map(({ line, foldSide }) => `${fmt(line.a)},${fmt(line.b)},${fmt(line.c)},${foldSide}`)
+      .join(';');
+  }
+
+  // 文字列から foldStack を復元（reset してから順に performFold で再生）
+  // 戻り値: { ok: boolean, applied: number, error?: string }
+  importFoldStack(str) {
+    if (typeof str !== 'string') return { ok: false, applied: 0, error: 'not a string' };
+    const trimmed = str.trim();
+    this.reset();
+    if (!trimmed) return { ok: true, applied: 0 };
+    const entries = trimmed.split(';');
+    let applied = 0;
+    for (let i = 0; i < entries.length; i++) {
+      const parts = entries[i].split(',').map(s => s.trim());
+      if (parts.length !== 4) {
+        return { ok: false, applied, error: `entry ${i}: expected 4 fields, got ${parts.length}` };
+      }
+      const a = Number(parts[0]), b = Number(parts[1]), c = Number(parts[2]), fs = Number(parts[3]);
+      if (![a, b, c, fs].every(Number.isFinite)) {
+        return { ok: false, applied, error: `entry ${i}: non-finite number` };
+      }
+      let line;
+      try {
+        line = new Line(a, b, c);
+      } catch (e) {
+        return { ok: false, applied, error: `entry ${i}: ${e.message}` };
+      }
+      const foldSide = fs >= 0 ? 1 : -1;
+      this.performFold(line, foldSide);
+      applied++;
+    }
+    return { ok: true, applied };
+  }
 }
 
 // segs (collinear with target) の和集合が target を被覆するか判定

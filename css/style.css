@@ -140,3 +140,29 @@ body {
 .stat-label { font-size: 0.85em; color: #776; }
 .stat-value { font-size: 2em; font-weight: bold; color: #5a3e20; }
 .result-buttons { display: flex; justify-content: center; gap: 0.5em; }
+
+/* Debug panel */
+.debug-panel {
+  margin-top: 0.8em;
+  padding: 0.8em;
+  border: 1px dashed #888;
+  border-radius: 4px;
+  background: #f7f5f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+}
+.debug-row { display: flex; gap: 0.5em; align-items: flex-start; margin-bottom: 0.4em; }
+.debug-row label { min-width: 4em; padding-top: 0.3em; }
+.debug-row textarea {
+  flex: 1;
+  font-family: inherit;
+  font-size: inherit;
+  padding: 0.3em;
+  border: 1px solid #ccc;
+  border-radius: 3px;
+  resize: vertical;
+}
+.debug-status { font-size: 0.85em; color: #555; min-height: 1.2em; }
+.debug-status.error { color: #c0392b; }
+.debug-status.ok { color: #2a7a2a; }
+

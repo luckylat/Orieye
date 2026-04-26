@@ -4,7 +4,7 @@
     {
       "name": "orieye",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "3001"],
+      "runtimeArgs": ["dev-server.py", "3001"],
       "port": 3001
     }
   ]

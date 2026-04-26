@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Orieye - 折り紙パズル</title>
-<link rel="stylesheet" href="./css/style.css?v=4">
+<link rel="stylesheet" href="./css/style.css?v=5">
 <script type="importmap">
 {
   "imports": {
@@ -60,7 +60,21 @@
       <button id="btn-unfold" class="btn btn-secondary btn-small" disabled>開く</button>
       <button id="btn-undo" class="btn btn-secondary btn-small">戻す</button>
       <button id="btn-reset" class="btn btn-secondary btn-small">リセット</button>
+      <button id="btn-debug-toggle" class="btn btn-secondary btn-small" title="デバッグパネルの表示切替">🛠</button>
       <div id="status-message" class="status-message">辺合わせ: 1つ目の線を選択</div>
+    </div>
+    <div id="debug-panel" class="debug-panel" hidden>
+      <div class="debug-row">
+        <label for="debug-export">Export:</label>
+        <textarea id="debug-export" readonly rows="2" placeholder="折った後にここへ出力されます"></textarea>
+        <button id="btn-debug-copy" class="btn btn-secondary btn-small">コピー</button>
+      </div>
+      <div class="debug-row">
+        <label for="debug-import">Import:</label>
+        <textarea id="debug-import" rows="2" placeholder="例: 1,0,-0.5,1;0,1,-0.5,-1"></textarea>
+        <button id="btn-debug-apply" class="btn btn-primary btn-small">適用</button>
+      </div>
+      <div id="debug-status" class="debug-status"></div>
     </div>
   </div>
 </div>
@@ -87,6 +101,6 @@
   </div>
 </div>
 
-<script type="module" src="./js/main.js?v=8"></script>
+<script type="module" src="./js/main.js?v=9"></script>
 </body>
 </html>
