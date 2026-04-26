@@ -118,6 +118,44 @@ describe('Paper - undo', () => {
   });
 });
 
+describe('Paper - unfold 後の再折り', () => {
+  it('unfold 後に line-to-line で同じ折りの候補を再取得できる', () => {
+    const p = new Paper();
+    const cands1 = p.foldLineToLine(p.edgeLines[3], p.edgeLines[1]);
+    assert.notNull(cands1);
+    assert.equal(cands1.length, 1);
+    p.performFold(cands1[0], 1);
+    p.unfold();
+    // 既に creaseLines に midline があるが、line-to-line は再候補を返すべき
+    const cands2 = p.foldLineToLine(p.edgeLines[3], p.edgeLines[1]);
+    assert.notNull(cands2);
+    assert.equal(cands2.length, 1);
+  });
+
+  it('unfold 後に交差ペアの二等分線候補も再取得できる', () => {
+    const p = new Paper();
+    const cands1 = p.foldLineToLine(p.edgeLines[0], p.edgeLines[3]);
+    assert.notNull(cands1);
+    assert.ok(cands1.length >= 1);
+    p.performFold(cands1[0], 1);
+    p.unfold();
+    const cands2 = p.foldLineToLine(p.edgeLines[0], p.edgeLines[3]);
+    assert.notNull(cands2);
+    assert.equal(cands2.length, cands1.length, '候補本数は unfold 前後で同じ');
+  });
+
+  it('unfold 後に同じ折りを再実行 → foldStack/foldCount は再増加する', () => {
+    const p = new Paper();
+    const line = new Line(1, 0, -0.5);
+    p.performFold(line, 1);
+    p.unfold();
+    assert.equal(p.foldStack.length, 0);
+    p.performFold(line, 1);
+    assert.equal(p.foldStack.length, 1);
+    assert.equal(p.getFoldCount(), 2);
+  });
+});
+
 describe('Paper - unfold', () => {
   it('foldStack を pop するがクリースは残す', () => {
     const p = new Paper();

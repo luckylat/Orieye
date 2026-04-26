@@ -167,17 +167,18 @@ export class Paper {
   }
 
   // 折り軸候補を計算（addCrease は呼ばない）
+  // 既存クリース線と一致する候補も返す（既存折り目に沿って再度折る操作を許可）
   foldLineToLine(line1, line2) {
     if (line1.equals(line2)) return null;
     if (line1.isParallelTo(line2)) {
       const mid = Line.midline(line1, line2);
-      if (mid && !this.lineExists(mid) && clipLineToSquare(mid)) return [mid];
+      if (mid && clipLineToSquare(mid)) return [mid];
       return null;
     } else {
       const bisectors = Line.angleBisectors(line1, line2);
       const valid = [];
       for (const b of bisectors) {
-        if (clipLineToSquare(b) && !this.lineExists(b)) valid.push(b);
+        if (clipLineToSquare(b)) valid.push(b);
       }
       return valid;
     }

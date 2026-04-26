@@ -1,6 +1,6 @@
 // game.js - ゲームロジック（ターゲット判定・スコア・進捗保存）
 
-import { Paper } from './paper.js?v=3';
+import { Paper } from './paper.js?v=4';
 import { clipLineToSquare } from './geometry.js';
 import { getTargetLines } from './puzzle.js';
 
