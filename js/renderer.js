@@ -1,16 +1,17 @@
 // renderer.js - Canvas 2D 描画
-// 論理座標 [0,1]x[0,1] → Canvas。Y 軸反転して描画
+// 論理座標 → Canvas。Y 軸反転して描画。viewBounds 内を pad 付きで内接させる。
 
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
-    this.highlightedLines = new Set();
-    this.highlightedPoints = new Set();
+    this.highlightedLines = new Set();   // Line[] (どのラインがハイライトされているか)
+    this.highlightedPoints = new Set();  // Point[]
     this.hoveredLine = null;
     this.hoveredPoint = null;
-    this.guideLine = null;     // Line: ガイド表示用
-    this.activeFoldLine = null;// 折り重ね軸（通常は最上層の fold）
+    this.guideLine = null;
+    this.activeFoldLine = null;
+    this.viewBounds = { minX: 0, minY: 0, maxX: 1, maxY: 1 };
     this.resize();
   }
 
@@ -27,10 +28,19 @@ export class Renderer {
   }
 
   _px(p) {
-    // 論理座標 -> ピクセル（余白 padding、Y 反転）
+    // 論理座標 -> ピクセル
+    // viewBounds の長辺をキャンバス内 (size - 2*pad) px に収める
     const pad = 20;
+    const b = this.viewBounds;
+    const w = b.maxX - b.minX, h = b.maxY - b.minY;
     const s = this.size - pad * 2;
-    return { x: pad + p.x * s, y: pad + (1 - p.y) * s };
+    const scale = s / Math.max(w, h);
+    const offX = pad + (s - w * scale) / 2;
+    const offY = pad + (s - h * scale) / 2;
+    return {
+      x: offX + (p.x - b.minX) * scale,
+      y: offY + (b.maxY - p.y) * scale
+    };
   }
 
   clear() {
@@ -85,36 +95,61 @@ export class Renderer {
 
   // 3Dビューの上に重ねる透明オーバーレイとして、
   // インタラクション表示（ガイド/ホバー/選択/参照点）のみを描画する
+  // disp 座標で描くので、折り紙が単位正方形外にはみ出した位置でも視覚化される。
   render(paper, _targetSegments = [], _matched = []) {
+    this.viewBounds = paper.getViewBounds();
     this.clear();
-    // ガイド線（折り軸プレビュー）
+    const disp = paper.getDisplayables();
+
+    // ガイド線（折り軸プレビュー）— Line.equals 一致する disp segments を全部描く
     if (this.guideLine) {
-      const seg = this.guideLine._seg;
-      if (seg) this._drawSegment(seg.p1, seg.p2, {
-        color: '#a05ed0', width: 2, dash: [4, 4]
-      });
+      const matchedSegs = disp.segments.filter(s => s.line.equals(this.guideLine));
+      if (matchedSegs.length > 0) {
+        for (const s of matchedSegs) {
+          this._drawSegment(s.disp.p1, s.disp.p2, { color: '#a05ed0', width: 2, dash: [4, 4] });
+        }
+      } else if (this.guideLine._seg) {
+        // 既存折り目に無いガイド: 単位正方形クリップ版を描く
+        this._drawSegment(this.guideLine._seg.p1, this.guideLine._seg.p2, {
+          color: '#a05ed0', width: 2, dash: [4, 4]
+        });
+      }
     }
     // ホバー線
-    if (this.hoveredLine && this.hoveredLine._seg) {
-      this._drawSegment(this.hoveredLine._seg.p1, this.hoveredLine._seg.p2, {
-        color: '#369', width: 4
-      });
+    if (this.hoveredLine) {
+      for (const s of disp.segments) {
+        if (s.line.equals(this.hoveredLine)) {
+          this._drawSegment(s.disp.p1, s.disp.p2, { color: '#369', width: 4 });
+        }
+      }
     }
     // 選択済み線
-    for (const seg of this.highlightedLines) {
-      this._drawSegment(seg.p1, seg.p2, { color: '#39f', width: 4 });
+    for (const ln of this.highlightedLines) {
+      for (const s of disp.segments) {
+        if (s.line.equals(ln)) {
+          this._drawSegment(s.disp.p1, s.disp.p2, { color: '#39f', width: 4 });
+        }
+      }
     }
-    // 参照点（クリック対象が見えるように）
-    for (const p of paper.points) {
-      this._drawPoint(p, { color: '#555', radius: 3 });
+    // 参照点
+    for (const { disp: d } of disp.points) {
+      this._drawPoint(d, { color: '#555', radius: 3 });
     }
     // ホバー点
     if (this.hoveredPoint) {
-      this._drawPoint(this.hoveredPoint, { color: '#39f', radius: 6 });
+      for (const { orig, disp: d } of disp.points) {
+        if (orig.equals(this.hoveredPoint)) {
+          this._drawPoint(d, { color: '#39f', radius: 6 });
+        }
+      }
     }
     // 選択済み点
-    for (const p of this.highlightedPoints) {
-      this._drawPoint(p, { color: '#39f', radius: 6 });
+    for (const sel of this.highlightedPoints) {
+      for (const { orig, disp: d } of disp.points) {
+        if (orig.equals(sel)) {
+          this._drawPoint(d, { color: '#39f', radius: 6 });
+        }
+      }
     }
   }
 }

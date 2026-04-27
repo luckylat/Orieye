@@ -83,6 +83,38 @@ export function reflectPointAcrossLine(p, line) {
   return { x: p.x - 2 * d * line.a, y: p.y - 2 * d * line.b };
 }
 
+// 凸ポリゴン (CCW/CW どちらでも) の内部または辺上に点があるか
+export function pointInConvexPolygon(p, verts, eps = 1e-9) {
+  if (verts.length < 3) return false;
+  let allNonNeg = true, allNonPos = true;
+  for (let i = 0; i < verts.length; i++) {
+    const j = (i + 1) % verts.length;
+    const cross = (verts[j].x - verts[i].x) * (p.y - verts[i].y) -
+                  (verts[j].y - verts[i].y) * (p.x - verts[i].x);
+    if (cross > eps) allNonPos = false;
+    if (cross < -eps) allNonNeg = false;
+  }
+  return allNonNeg || allNonPos;
+}
+
+// 同一直線上の 2 セグメント seg1, seg2 の重なり区間を返す
+// seg1 の方向ベクトルでパラメータ化して [lo, hi] の交差区間を計算
+export function intersectSegmentsAlongLine(seg1, seg2, eps = 1e-9) {
+  const dx = seg1.p2.x - seg1.p1.x, dy = seg1.p2.y - seg1.p1.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 < eps) return null;
+  const projT = (p) => ((p.x - seg1.p1.x) * dx + (p.y - seg1.p1.y) * dy) / len2;
+  const t1a = projT(seg1.p1), t1b = projT(seg1.p2);
+  const t2a = projT(seg2.p1), t2b = projT(seg2.p2);
+  const lo = Math.max(Math.min(t1a, t1b), Math.min(t2a, t2b));
+  const hi = Math.min(Math.max(t1a, t1b), Math.max(t2a, t2b));
+  if (hi - lo < 1e-7) return null;
+  return {
+    p1: { x: seg1.p1.x + lo * dx, y: seg1.p1.y + lo * dy },
+    p2: { x: seg1.p1.x + hi * dx, y: seg1.p1.y + hi * dy }
+  };
+}
+
 // 直線 lineEq が凸ポリゴン verts の内部を横断するか
 export function lineIntersectsPolygon(lineEq, verts) {
   if (verts.length < 3) return false;

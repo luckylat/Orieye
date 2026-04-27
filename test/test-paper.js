@@ -206,6 +206,55 @@ describe('Paper - matchesTarget / reset', () => {
   });
 });
 
+describe('Paper - getDisplayables (はみ出した点を含む表示位置)', () => {
+  it('foldStack 空: 全点・全セグメントが原紙位置と同じ disp を返す', () => {
+    const p = new Paper();
+    const d = p.getDisplayables();
+    assert.equal(d.points.length, 4);
+    for (const { orig, disp } of d.points) {
+      assert.ok(Math.abs(orig.x - disp.x) < 1e-9 && Math.abs(orig.y - disp.y) < 1e-9);
+    }
+    // 4 辺セグメントがリージョン1つから出てくる
+    assert.equal(d.segments.length, 4);
+  });
+
+  it('y=0.3 で foldSide=1 折り後、上半分が単位正方形外 (y<0) に出る', () => {
+    const p = new Paper();
+    p.performFold(new Line(0, 1, -0.3), 1); // 正側 y>0.3 が折られて反射 → y<0.3 へ
+    const d = p.getDisplayables();
+    // 元の (0,1) は折られた領域に属する → disp は (0, 0.3-(1-0.3)) = (0, -0.4)
+    const out01 = d.points.find(x => x.orig.x === 0 && x.orig.y === 1);
+    assert.notNull(out01);
+    assert.ok(Math.abs(out01.disp.x - 0) < 1e-7);
+    assert.ok(Math.abs(out01.disp.y - (-0.4)) < 1e-7);
+
+    // 元の (1,1) も同様に (1, -0.4)
+    const out11 = d.points.find(x => x.orig.x === 1 && x.orig.y === 1);
+    assert.notNull(out11);
+    assert.ok(Math.abs(out11.disp.y - (-0.4)) < 1e-7);
+  });
+
+  it('折られていない静的領域の点は disp が原紙位置と一致', () => {
+    const p = new Paper();
+    p.performFold(new Line(0, 1, -0.3), 1);
+    const d = p.getDisplayables();
+    // (0,0) は静的領域 (y<0.3) に属する → disp = orig
+    const stays = d.points.find(x => x.orig.x === 0 && x.orig.y === 0 &&
+                                       Math.abs(x.disp.x - 0) < 1e-9 && Math.abs(x.disp.y - 0) < 1e-9);
+    assert.notNull(stays);
+  });
+
+  it('境界上の点は両領域にエントリができる', () => {
+    const p = new Paper();
+    p.performFold(new Line(1, 0, -0.5), 1); // x=0.5 で右が折られる
+    const d = p.getDisplayables();
+    // 折り目上の点 (0.5, 0) は両領域の境界上 → 両方に出る
+    const halfBottom = d.points.filter(x =>
+      Math.abs(x.orig.x - 0.5) < 1e-9 && Math.abs(x.orig.y - 0) < 1e-9);
+    assert.equal(halfBottom.length, 2);
+  });
+});
+
 describe('Paper - matchesTarget セグメント被覆判定', () => {
   it('単一の全長クリースが target を被覆する', () => {
     const p = new Paper();

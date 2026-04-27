@@ -2,7 +2,7 @@
 // 4辺 + 折り目 + 参照点 + 履歴 + foldStack
 
 import { Point, Line, Segment, clipLineToSquare, isInUnitSquare, EPS } from './geometry.js';
-import { computeFoldedRegions, lineIntersectsPolygon, clipLineToPolygon, reflectPointAcrossLine } from './split-geometry.js';
+import { computeFoldedRegions, lineIntersectsPolygon, clipLineToPolygon, reflectPointAcrossLine, pointInConvexPolygon, intersectSegmentsAlongLine } from './split-geometry.js';
 
 export class Paper {
   constructor() {
@@ -206,6 +206,70 @@ export class Paper {
       if (allLines[i].equals(targetLine)) collinear.push(allSegs[i]);
     }
     return segmentsCoverTarget(collinear, targetSeg);
+  }
+
+  // ヒットテスト用の表示位置リスト
+  // 各リージョンに各原紙点/各原紙セグメントを反射で写し、{ orig, disp } ペアで返す。
+  // 原紙が単位正方形外にはみ出している場合でも、disp 座標で当たり判定できるようにする。
+  // points: [{ orig: Point, disp: {x,y}, regionIndex: number }]
+  // segments: [{ orig: Segment, line: Line, disp: {p1,p2}, regionIndex: number }]
+  // regionIndex はレイヤー優先度（大きいほど上）。
+  getDisplayables() {
+    const regions = computeFoldedRegions(this.foldStack);
+    const points = [];
+    const segments = [];
+    const allSegs = this.getAllSegments();
+    const allLines = this.getAllLines();
+    for (let r = 0; r < regions.length; r++) {
+      const region = regions[r];
+      // 表示座標のリージョン頂点を原紙座標に逆変換
+      let origVerts = region.verts;
+      for (let i = region.reflections.length - 1; i >= 0; i--) {
+        origVerts = origVerts.map(v => reflectPointAcrossLine(v, region.reflections[i]));
+      }
+      const fwd = (p) => {
+        let q = { x: p.x, y: p.y };
+        for (const m of region.reflections) q = reflectPointAcrossLine(q, m);
+        return q;
+      };
+      // 点
+      for (const p of this.points) {
+        if (!pointInConvexPolygon(p, origVerts)) continue;
+        points.push({ orig: p, disp: fwd(p), regionIndex: r });
+      }
+      // セグメント
+      for (let i = 0; i < allSegs.length; i++) {
+        const line = allLines[i];
+        const seg = allSegs[i];
+        const lineInRegion = clipLineToPolygon(line, origVerts);
+        if (!lineInRegion) continue;
+        const segInRegion = intersectSegmentsAlongLine(seg, lineInRegion);
+        if (!segInRegion) continue;
+        segments.push({
+          orig: seg,
+          line,
+          disp: { p1: fwd(segInRegion.p1), p2: fwd(segInRegion.p2) },
+          regionIndex: r
+        });
+      }
+    }
+    return { points, segments };
+  }
+
+  // 折り後の表示領域を覆う bounding box を返す（はみ出した分も含む）
+  // 折り紙が単位正方形 [0,1]² の外に出ても、bounds はそれを内包する。
+  getViewBounds() {
+    const regions = computeFoldedRegions(this.foldStack);
+    let minX = 0, minY = 0, maxX = 1, maxY = 1;
+    for (const r of regions) {
+      for (const v of r.verts) {
+        if (v.x < minX) minX = v.x;
+        if (v.y < minY) minY = v.y;
+        if (v.x > maxX) maxX = v.x;
+        if (v.y > maxY) maxY = v.y;
+      }
+    }
+    return { minX, minY, maxX, maxY };
   }
 
   // line が現在の物理的な紙形状(foldStack 適用後のリージョン群)の少なくとも1つを横切るか

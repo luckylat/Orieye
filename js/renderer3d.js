@@ -45,17 +45,32 @@ export class Renderer3D {
     const size = Math.min(rect.width, rect.height);
     if (size <= 0) return;
     this.renderer.setSize(size, size);
-    // 2Dオーバーレイ(pad=20px)と一致させる:
-    //   紙 [0,1] が canvas 内で size - 2*pad ピクセルを占めるように frustum を設定
-    // camera は (0.5, 0.5, 2) に配置済みなので frustum は原点中心
+    this.size = size;
+    this._applyViewBounds(this._lastBounds || { minX: 0, minY: 0, maxX: 1, maxY: 1 });
+    this._draw();
+  }
+
+  // 2D の _px と一致するスケールでカメラ frustum を設定
+  // viewBounds の中心にカメラを置き、長辺を size - 2*pad px に収める
+  _applyViewBounds(b) {
+    this._lastBounds = b;
+    const size = this.size || Math.min(this.container.clientWidth, this.container.clientHeight);
+    if (!size || size <= 0) return;
     const pad = 20;
-    const half = size / (2 * (size - 2 * pad));
+    const w = b.maxX - b.minX, h = b.maxY - b.minY;
+    const max = Math.max(w, h);
+    // 2D _px と同等: scale = (size - 2*pad) / max  → world unit per ピクセル
+    // frustum half = canvas半分 / scale (world units)
+    const half = max * size / (2 * (size - 2 * pad));
     this.camera.left = -half;
     this.camera.right = half;
     this.camera.top = half;
     this.camera.bottom = -half;
+    const cx = (b.minX + b.maxX) / 2;
+    const cy = (b.minY + b.maxY) / 2;
+    this.camera.position.set(cx, cy, 2);
+    this.camera.lookAt(cx, cy, 0);
     this.camera.updateProjectionMatrix();
-    this._draw();
   }
 
   dispose() {
@@ -153,6 +168,7 @@ export class Renderer3D {
   render(paper, targetSegs, matched) {
     this._cancel();
     this._clearGroup(this.paperGroup);
+    this._applyViewBounds(paper.getViewBounds());
     const regions = computeFoldedRegions(paper.foldStack);
     for (let i = 0; i < regions.length; i++) {
       const g = this._polyGeometry(regions[i].verts);
@@ -187,6 +203,19 @@ export class Renderer3D {
     this.isAnimating = true;
     this._clearGroup(this.paperGroup);
     this._rebuildLines(paper, targetSegs, matched);
+
+    // アニメ前/後の両方の bounds を計算し、union を表示範囲に使う
+    const preBounds = paper.getViewBounds();
+    paper.foldStack.push({ line: foldLine, foldSide });
+    const postBounds = paper.getViewBounds();
+    paper.foldStack.pop();
+    const unionBounds = {
+      minX: Math.min(preBounds.minX, postBounds.minX),
+      minY: Math.min(preBounds.minY, postBounds.minY),
+      maxX: Math.max(preBounds.maxX, postBounds.maxX),
+      maxY: Math.max(preBounds.maxY, postBounds.maxY)
+    };
+    this._applyViewBounds(unionBounds);
 
     const regions = computeFoldedRegions(paper.foldStack);
 

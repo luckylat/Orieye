@@ -1,6 +1,6 @@
 // ui.js - ヒットテスト・モード管理・折り実行
 
-import { Point, clipLineToSquare } from './geometry.js';
+import { Point, Segment, clipLineToSquare } from './geometry.js';
 
 const HIT_POINT_PX = 14;
 const HIT_LINE_PX = 8;
@@ -109,24 +109,30 @@ export class UI {
     if (fcSpan) fcSpan.textContent = this.game.paper.getFoldCount();
   }
 
-  // マウス位置（論理座標ではなく pixel）で最も近い点と線を探す
+  // マウス位置（pixel）で最も近い点と線を探す
+  // 表示位置(displayables)で距離判定し、原紙の Point/Line を返す。
+  // 折り紙が単位正方形外にはみ出した位置からも当たる。
   _hitTest(px, py) {
     const paper = this.game.paper;
+    const disp = paper.getDisplayables();
+    // レイヤーが上のもの優先 → 後から見たものを優先するため逆順走査し、
+    // 距離が同等の場合は最後に見た（=上層の）ものを採用
     let bestPoint = null, bestPointD = HIT_POINT_PX;
-    for (const p of paper.points) {
-      const a = this.renderer._px(p);
+    for (let i = disp.points.length - 1; i >= 0; i--) {
+      const { orig, disp: dp } = disp.points[i];
+      const a = this.renderer._px(dp);
       const d = Math.hypot(a.x - px, a.y - py);
-      if (d < bestPointD) { bestPointD = d; bestPoint = p; }
+      if (d < bestPointD) { bestPointD = d; bestPoint = orig; }
     }
     let bestLine = null, bestLineD = HIT_LINE_PX;
-    let bestSeg = null;
-    const segs = paper.getAllSegments();
-    const lines = paper.getAllLines();
-    for (let i = 0; i < segs.length; i++) {
-      const d = this.renderer.distanceToSegment(segs[i], px, py);
-      if (d < bestLineD) { bestLineD = d; bestLine = lines[i]; bestSeg = segs[i]; }
+    let bestDispSeg = null;
+    for (let i = disp.segments.length - 1; i >= 0; i--) {
+      const { line, disp: ds } = disp.segments[i];
+      const segUnit = new Segment(new Point(ds.p1.x, ds.p1.y), new Point(ds.p2.x, ds.p2.y));
+      const d = this.renderer.distanceToSegment(segUnit, px, py);
+      if (d < bestLineD) { bestLineD = d; bestLine = line; bestDispSeg = segUnit; }
     }
-    if (bestLine) bestLine._seg = bestSeg;
+    if (bestLine) bestLine._seg = bestDispSeg;
     return { point: bestPoint, line: bestLine };
   }
 
@@ -208,7 +214,7 @@ export class UI {
       if (!hit.line) return;
       if (this.selectedLines.length === 0) {
         this.selectedLines.push(hit.line);
-        this.renderer.highlightedLines = new Set([hit.line._seg]);
+        this.renderer.highlightedLines = new Set([hit.line]);
       } else {
         const first = this.selectedLines[0];
         if (first.equals(hit.line)) return;
