@@ -1,6 +1,6 @@
 // ui.js - ヒットテスト・モード管理・折り実行
 
-import { Point, Segment, clipLineToSquare } from './geometry.js';
+import { Point, Line, Segment, clipLineToSquare } from './geometry.js';
 
 const HIT_POINT_PX = 14;
 const HIT_LINE_PX = 8;
@@ -110,22 +110,20 @@ export class UI {
   }
 
   // マウス位置（pixel）で最も近い点と線を探す
-  // 表示位置(displayables)で距離判定し、原紙の Point/Line を返す。
-  // 折り紙が単位正方形外にはみ出した位置からも当たる。
+  // 戻り: { point, dispPoint, line, dispSeg }
+  //   point/line: 原紙の Point/Line（識別用）
+  //   dispPoint/dispSeg: 表示座標（折り計算用）
   _hitTest(px, py) {
     const paper = this.game.paper;
     const disp = paper.getDisplayables();
-    // レイヤーが上のもの優先 → 後から見たものを優先するため逆順走査し、
-    // 距離が同等の場合は最後に見た（=上層の）ものを採用
-    let bestPoint = null, bestPointD = HIT_POINT_PX;
+    let bestPoint = null, bestDispPoint = null, bestPointD = HIT_POINT_PX;
     for (let i = disp.points.length - 1; i >= 0; i--) {
       const { orig, disp: dp } = disp.points[i];
       const a = this.renderer._px(dp);
       const d = Math.hypot(a.x - px, a.y - py);
-      if (d < bestPointD) { bestPointD = d; bestPoint = orig; }
+      if (d < bestPointD) { bestPointD = d; bestPoint = orig; bestDispPoint = dp; }
     }
-    let bestLine = null, bestLineD = HIT_LINE_PX;
-    let bestDispSeg = null;
+    let bestLine = null, bestLineD = HIT_LINE_PX, bestDispSeg = null;
     for (let i = disp.segments.length - 1; i >= 0; i--) {
       const { line, disp: ds } = disp.segments[i];
       const segUnit = new Segment(new Point(ds.p1.x, ds.p1.y), new Point(ds.p2.x, ds.p2.y));
@@ -133,7 +131,7 @@ export class UI {
       if (d < bestLineD) { bestLineD = d; bestLine = line; bestDispSeg = segUnit; }
     }
     if (bestLine) bestLine._seg = bestDispSeg;
-    return { point: bestPoint, line: bestLine };
+    return { point: bestPoint, dispPoint: bestDispPoint, line: bestLine, dispSeg: bestDispSeg };
   }
 
   _pxFromEvent(e) {
@@ -152,29 +150,35 @@ export class UI {
     if (this.mode === 'line-to-line') {
       if (hit.line) {
         this.renderer.hoveredLine = hit.line;
-        // 2本目候補なら折り軸を guide 表示
-        if (this.selectedLines.length === 1 && !this.selectedLines[0].equals(hit.line)) {
-          const candidates = this.game.paper.foldLineToLine(this.selectedLines[0], hit.line);
-          if (candidates && candidates.length > 0) {
-            const c = candidates[0];
-            c._seg = clipLineToSquare(c);
-            this.renderer.guideLine = c;
+        if (this.selectedLines.length === 1) {
+          const firstSel = this.selectedLines[0];
+          const firstDispLine = Line.fromTwoPoints(firstSel.dispSeg.p1, firstSel.dispSeg.p2);
+          const hitDispLine = Line.fromTwoPoints(hit.dispSeg.p1, hit.dispSeg.p2);
+          if (!firstDispLine.equals(hitDispLine)) {
+            const candidates = this.game.paper.foldLineToLine(firstDispLine, hitDispLine);
+            if (candidates && candidates.length > 0) {
+              this.renderer.guideLine = candidates[0];
+            }
           }
         }
       }
     } else {
       if (hit.point) {
         this.renderer.hoveredPoint = hit.point;
-        if (this.selectedPoints.length === 1 && !this.selectedPoints[0].equals(hit.point)) {
-          let line = null;
-          if (this.mode === 'through-points') {
-            line = this.game.paper.foldThroughPoints(this.selectedPoints[0], hit.point);
-          } else {
-            line = this.game.paper.foldPointToPoint(this.selectedPoints[0], hit.point);
-          }
-          if (line) {
-            line._seg = clipLineToSquare(line);
-            if (line._seg) this.renderer.guideLine = line;
+        if (this.selectedPoints.length === 1) {
+          const first = this.selectedPoints[0];
+          const samePos = Math.abs(first.disp.x - hit.dispPoint.x) < 1e-9 &&
+                          Math.abs(first.disp.y - hit.dispPoint.y) < 1e-9;
+          if (!samePos) {
+            const dispP1 = new Point(first.disp.x, first.disp.y);
+            const dispP2 = new Point(hit.dispPoint.x, hit.dispPoint.y);
+            let line = null;
+            if (this.mode === 'through-points') {
+              line = this.game.paper.foldThroughPoints(dispP1, dispP2);
+            } else {
+              line = this.game.paper.foldPointToPoint(dispP1, dispP2);
+            }
+            if (line) this.renderer.guideLine = line;
           }
         }
       }
@@ -189,7 +193,6 @@ export class UI {
 
     // 二等分線候補から選ぶ状態
     if (this.pendingBisectors) {
-      // クリック位置に最も近い候補を採用
       let best = null, bestD = Infinity, bestIdx = -1;
       const cands = this.pendingBisectors.candidates;
       for (let i = 0; i < cands.length; i++) {
@@ -198,12 +201,12 @@ export class UI {
         const d = this.renderer.distanceToSegment(seg, px, py);
         if (d < bestD) { bestD = d; best = cands[i]; bestIdx = i; }
       }
-      const { firstSel, secondSel } = this.pendingBisectors;
+      const { firstDispLine, secondDispLine, firstMid } = this.pendingBisectors;
       this.pendingBisectors = null;
       if (best) {
-        const gesture = { type: 'll', l1: { a: firstSel.a, b: firstSel.b, c: firstSel.c },
-                          l2: { a: secondSel.a, b: secondSel.b, c: secondSel.c }, idx: bestIdx };
-        await this._doFold(best, firstSel, gesture);
+        const gesture = { type: 'll', l1: { a: firstDispLine.a, b: firstDispLine.b, c: firstDispLine.c },
+                          l2: { a: secondDispLine.a, b: secondDispLine.b, c: secondDispLine.c }, idx: bestIdx };
+        await this._doFold(best, firstMid, gesture);
       }
       return;
     }
@@ -213,12 +216,18 @@ export class UI {
     if (this.mode === 'line-to-line') {
       if (!hit.line) return;
       if (this.selectedLines.length === 0) {
-        this.selectedLines.push(hit.line);
+        this.selectedLines.push({ line: hit.line, dispSeg: hit.dispSeg });
         this.renderer.highlightedLines = new Set([hit.line]);
       } else {
-        const first = this.selectedLines[0];
-        if (first.equals(hit.line)) return;
-        const candidates = this.game.paper.foldLineToLine(first, hit.line);
+        const firstSel = this.selectedLines[0];
+        const firstDispLine = Line.fromTwoPoints(firstSel.dispSeg.p1, firstSel.dispSeg.p2);
+        const secondDispLine = Line.fromTwoPoints(hit.dispSeg.p1, hit.dispSeg.p2);
+        if (firstDispLine.equals(secondDispLine)) return;
+        const candidates = this.game.paper.foldLineToLine(firstDispLine, secondDispLine);
+        const firstMid = new Point(
+          (firstSel.dispSeg.p1.x + firstSel.dispSeg.p2.x) / 2,
+          (firstSel.dispSeg.p1.y + firstSel.dispSeg.p2.y) / 2
+        );
         this.selectedLines = [];
         this.renderer.highlightedLines = new Set();
         if (!candidates || candidates.length === 0) {
@@ -226,28 +235,32 @@ export class UI {
           return;
         }
         if (candidates.length === 1) {
-          const gesture = { type: 'll', l1: { a: first.a, b: first.b, c: first.c },
-                            l2: { a: hit.line.a, b: hit.line.b, c: hit.line.c }, idx: 0 };
-          await this._doFold(candidates[0], first, gesture);
+          const gesture = { type: 'll', l1: { a: firstDispLine.a, b: firstDispLine.b, c: firstDispLine.c },
+                            l2: { a: secondDispLine.a, b: secondDispLine.b, c: secondDispLine.c }, idx: 0 };
+          await this._doFold(candidates[0], firstMid, gesture);
         } else {
-          this.pendingBisectors = { candidates, firstSel: first, secondSel: hit.line };
+          this.pendingBisectors = { candidates, firstDispLine, secondDispLine, firstMid };
           this._setStatus('候補が複数あります。作りたい折り軸に近い位置をクリック');
         }
       }
     } else {
       if (!hit.point) return;
       if (this.selectedPoints.length === 0) {
-        this.selectedPoints.push(hit.point);
+        this.selectedPoints.push({ orig: hit.point, disp: hit.dispPoint });
         this.renderer.highlightedPoints = new Set([hit.point]);
       } else {
         const first = this.selectedPoints[0];
-        if (first.equals(hit.point)) return;
-        let line = null;
+        const samePos = Math.abs(first.disp.x - hit.dispPoint.x) < 1e-9 &&
+                        Math.abs(first.disp.y - hit.dispPoint.y) < 1e-9;
+        if (samePos) return;
+        const dispP1 = new Point(first.disp.x, first.disp.y);
+        const dispP2 = new Point(hit.dispPoint.x, hit.dispPoint.y);
         const type = this.mode === 'through-points' ? 'tp' : 'pp';
+        let line = null;
         if (type === 'tp') {
-          line = this.game.paper.foldThroughPoints(first, hit.point);
+          line = this.game.paper.foldThroughPoints(dispP1, dispP2);
         } else {
-          line = this.game.paper.foldPointToPoint(first, hit.point);
+          line = this.game.paper.foldPointToPoint(dispP1, dispP2);
         }
         this.selectedPoints = [];
         this.renderer.highlightedPoints = new Set();
@@ -255,8 +268,8 @@ export class UI {
           this._setStatus('折り線を計算できません。');
           return;
         }
-        const gesture = { type, p1: { x: first.x, y: first.y }, p2: { x: hit.point.x, y: hit.point.y } };
-        await this._doFold(line, first, gesture);
+        const gesture = { type, p1: { x: dispP1.x, y: dispP1.y }, p2: { x: dispP2.x, y: dispP2.y } };
+        await this._doFold(line, dispP1, gesture);
       }
     }
     this._updateStatus();
@@ -265,25 +278,11 @@ export class UI {
 
   // 最初に選んだ辺/点が折り線のどちら側かで、折る方向 (+1/-1) を決める
   // → 1番目の選択側が折られる(上に重なる) のが直感的な動き
-  _computeFoldSide(foldLine, firstSel) {
-    if (!firstSel) return 1;
-    // Point: 座標の符号で判定
-    if (firstSel.x !== undefined && firstSel.y !== undefined) {
-      const s = foldLine.a * firstSel.x + foldLine.b * firstSel.y + foldLine.c;
-      return s > 0 ? 1 : -1;
-    }
-    // Line: 対応するセグメント中点の符号で判定
-    const paper = this.game.paper;
-    const allLines = paper.getAllLines();
-    const allSegs = paper.getAllSegments();
-    for (let i = 0; i < allLines.length; i++) {
-      if (allLines[i].equals(firstSel)) {
-        const mid = allSegs[i].midpoint();
-        const s = foldLine.a * mid.x + foldLine.b * mid.y + foldLine.c;
-        return s > 0 ? 1 : -1;
-      }
-    }
-    return 1;
+  // firstRefDispPoint: 表示座標の参照点（点モードでは disp 点、線モードでは disp 線分の中点）
+  _computeFoldSide(foldLine, firstRefDispPoint) {
+    if (!firstRefDispPoint) return 1;
+    const s = foldLine.a * firstRefDispPoint.x + foldLine.b * firstRefDispPoint.y + foldLine.c;
+    return s > 0 ? 1 : -1;
   }
 
   async _doFold(line, firstSel, gesture = null) {

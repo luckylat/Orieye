@@ -439,6 +439,22 @@ describe('Paper - export/import foldStack 往復', () => {
     assert.isFalse(r.ok);
     assert.ok(typeof r.error === 'string');
   });
+  it('replay: pp 座標は disp 扱いされる (折り後でも与えた値の perp bisector)', () => {
+    const p = new Paper();
+    // まず対角線で1段折る
+    p.importFoldStack('pp 0,1 1,0 -1');
+    // 続いて gesture pp (0,0.5) (0.5,1) を追加
+    // import は与えた座標を「disp」として解釈し、それらの perp bisector を fold line とする
+    const r = p.importFoldStack('pp 0,1 1,0 -1;pp 0,0.5 0.5,1 1');
+    assert.isTrue(r.ok);
+    const fold2 = p.foldStack[1].line;
+    // perp bisector of (0, 0.5) と (0.5, 1):
+    //   midpoint (0.25, 0.75), normal (0.5, 0.5), normalize → a=b=1/√2, c=-1/√2
+    assert.ok(Math.abs(fold2.a - 0.70710678) < 1e-6, `a: ${fold2.a}`);
+    assert.ok(Math.abs(fold2.b - 0.70710678) < 1e-6, `b: ${fold2.b}`);
+    assert.ok(Math.abs(fold2.c - (-0.70710678)) < 1e-6, `c: ${fold2.c}`);
+  });
+
   it('ll gesture (辺合わせ) の往復', () => {
     const p1 = new Paper();
     const cands = p1.foldLineToLine(p1.edgeLines[3], p1.edgeLines[1]);

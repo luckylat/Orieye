@@ -1,6 +1,8 @@
 // renderer.js - Canvas 2D 描画
 // 論理座標 → Canvas。Y 軸反転して描画。viewBounds 内を pad 付きで内接させる。
 
+import { clipLineToPolygon } from './split-geometry.js';
+
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -101,18 +103,16 @@ export class Renderer {
     this.clear();
     const disp = paper.getDisplayables();
 
-    // ガイド線（折り軸プレビュー）— Line.equals 一致する disp segments を全部描く
+    // ガイド線（折り軸プレビュー）— viewBounds 矩形でクリップして disp 座標で描く
     if (this.guideLine) {
-      const matchedSegs = disp.segments.filter(s => s.line.equals(this.guideLine));
-      if (matchedSegs.length > 0) {
-        for (const s of matchedSegs) {
-          this._drawSegment(s.disp.p1, s.disp.p2, { color: '#a05ed0', width: 2, dash: [4, 4] });
-        }
-      } else if (this.guideLine._seg) {
-        // 既存折り目に無いガイド: 単位正方形クリップ版を描く
-        this._drawSegment(this.guideLine._seg.p1, this.guideLine._seg.p2, {
-          color: '#a05ed0', width: 2, dash: [4, 4]
-        });
+      const b = this.viewBounds;
+      const rectVerts = [
+        { x: b.minX, y: b.minY }, { x: b.maxX, y: b.minY },
+        { x: b.maxX, y: b.maxY }, { x: b.minX, y: b.maxY }
+      ];
+      const seg = clipLineToPolygon(this.guideLine, rectVerts);
+      if (seg) {
+        this._drawSegment(seg.p1, seg.p2, { color: '#a05ed0', width: 2, dash: [4, 4] });
       }
     }
     // ホバー線
