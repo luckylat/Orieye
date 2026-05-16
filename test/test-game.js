@@ -3,6 +3,7 @@
 import { Game } from '../js/game.js';
 import { PUZZLES, getPuzzlesByDifficulty, getPuzzleById, Difficulty } from '../js/puzzle.js';
 import { Line } from '../js/geometry.js';
+import { computeMinFolds } from '../js/solver.js';
 import { describe, it, assert } from './test-runner.js';
 
 describe('Puzzle - データ', () => {
@@ -59,6 +60,52 @@ describe('Game - onFold コールバック', () => {
     assert.notNull(called);
     assert.equal(called.puzzleId, 'e1');
     assert.equal(called.folds, 1);
+  });
+});
+
+describe('Solver - computeMinFolds', () => {
+  it('ターゲット無しは 0', () => {
+    assert.equal(computeMinFolds([]), 0);
+  });
+  it('e1 縦半分: 最短 1 手', () => {
+    const g = new Game();
+    g.loadPuzzle(PUZZLES.find(p => p.id === 'e1'));
+    assert.equal(g.minFolds, 1);
+  });
+  it('m1 十字: 最短 2 手', () => {
+    const g = new Game();
+    g.loadPuzzle(PUZZLES.find(p => p.id === 'm1'));
+    assert.equal(g.minFolds, 2);
+  });
+  it('m2 両対角: 最短 2 手', () => {
+    const g = new Game();
+    g.loadPuzzle(PUZZLES.find(p => p.id === 'm2'));
+    assert.equal(g.minFolds, 2);
+  });
+  it('h1 四分割+対角: 各折りは現在の紙形状分しか crease を作れないため最短 3 手', () => {
+    // 折り畳み後の fold は partial crease しか作れず、
+    // x=0.5, y=0.5, y=x を全て完全カバーするには 3 fold 必要
+    const g = new Game();
+    g.loadPuzzle(PUZZLES.find(p => p.id === 'h1'));
+    assert.equal(g.minFolds, 3);
+  });
+  it('最短手数と同数で折れば 5★', () => {
+    const g = new Game();
+    g.loadPuzzle(PUZZLES.find(p => p.id === 'e1')); // minFolds=1
+    g.paper.performFold(new Line(1, 0, -0.5), 1);
+    const r = g.buildResult();
+    assert.equal(r.minFolds, 1);
+    assert.equal(r.folds, 1);
+    assert.equal(r.stars, 5);
+  });
+  it('最短+1手で 4★', () => {
+    const g = new Game();
+    g.loadPuzzle(PUZZLES.find(p => p.id === 'e1')); // minFolds=1
+    g.paper.performFold(new Line(0, 1, -0.5), 1);  // 余分な1折り (y=0.5)
+    g.paper.performFold(new Line(1, 0, -0.5), 1);  // ターゲット達成 (x=0.5)
+    const r = g.buildResult();
+    assert.equal(r.folds, 2);
+    assert.equal(r.stars, 4); // diff=1 → 4★
   });
 });
 

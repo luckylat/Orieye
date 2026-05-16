@@ -3,6 +3,7 @@
 import { Paper } from './paper.js?v=6';
 import { clipLineToSquare } from './geometry.js';
 import { getTargetLines } from './puzzle.js';
+import { computeMinFolds } from './solver.js?v=1';
 
 const STORAGE_KEY = 'orieye_progress';
 
@@ -12,6 +13,7 @@ export class Game {
     this.currentPuzzle = null;
     this.targetLines = [];
     this.targetSegments = [];
+    this.minFolds = -1;       // ソルバーが計算した最短手数
     this.isAnimating = false;
     this.onClearCallback = null;
     this.onFoldCallback = null;
@@ -22,6 +24,7 @@ export class Game {
     this.paper.reset();
     this.targetLines = getTargetLines(puzzle);
     this.targetSegments = this.targetLines.map(l => clipLineToSquare(l));
+    this.minFolds = computeMinFolds(this.targetLines);
   }
 
   // UI / Paper 層からクリーク発生時に呼ばれる
@@ -40,9 +43,7 @@ export class Game {
 
   buildResult() {
     const folds = this.paper.getFoldCount();
-    // 最小折り数は Solver 未実装の現バージョンでは -1 扱い
-    // UI 側で solver を使うときに上書きされる
-    const minFolds = -1;
+    const minFolds = this.minFolds;
     const diff = minFolds >= 0 ? folds - minFolds : 0;
     let stars;
     if (minFolds < 0) stars = 3;
