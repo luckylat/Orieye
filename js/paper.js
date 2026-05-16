@@ -324,10 +324,15 @@ export class Paper {
 
 function gcd(a, b) { return b ? gcd(b, a % b) : a; }
 
-// 数値を「整数 / n/d / 小数」で短く表現
+// 無平方数リスト（Axiom 1-3 の折り操作で現れる代数的数をカバー）
+const SQUAREFREE = [2, 3, 5, 6, 7, 10, 11, 13, 14, 15, 17];
+
+// 数値を「整数 / n/d / p√q/r」で厳密表現
+// 例: 0.5 → '1/2', 0.7071... → '√2/2', -0.3536... → '-√2/4'
 function fmtRat(x, eps = 1e-9) {
   if (Math.abs(x) < eps) return '0';
   if (Number.isInteger(x)) return String(x);
+  // 有理数分数を試す
   for (const d of [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16, 20]) {
     const n = Math.round(x * d);
     if (Math.abs(x * d - n) < eps && n !== 0) {
@@ -335,11 +340,38 @@ function fmtRat(x, eps = 1e-9) {
       return (n / g) + '/' + (d / g);
     }
   }
+  // p√q/r 形式（小さな無平方数 q について試す）
+  for (const q of SQUAREFREE) {
+    const sqrtQ = Math.sqrt(q);
+    const rat = x / sqrtQ; // x = (n/d)√q のとき rat = n/d（有理数）
+    for (const d of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16, 20]) {
+      const n = Math.round(rat * d);
+      if (n === 0) continue;
+      if (Math.abs(rat * d - n) < eps) {
+        const g = gcd(Math.abs(n), d);
+        const pn = n / g, pd = d / g;
+        const sign = pn < 0 ? '-' : '';
+        const absPn = Math.abs(pn);
+        const numPart = absPn === 1 ? `√${q}` : `${absPn}√${q}`;
+        return pd === 1 ? `${sign}${numPart}` : `${sign}${numPart}/${pd}`;
+      }
+    }
+  }
   return Number(x.toPrecision(15)).toString();
 }
 
 function parseRat(s) {
   const t = s.trim();
+  // √q または p√q/r 形式（例: √2/2, -3√5/4, √7）
+  const m = t.match(/^(-?)(\d*)√(\d+)(?:\/(\d+))?$/);
+  if (m) {
+    const sign  = m[1] === '-' ? -1 : 1;
+    const coeff = m[2] === '' ? 1 : Number(m[2]);
+    const q     = Number(m[3]);
+    const denom = m[4] ? Number(m[4]) : 1;
+    if (!Number.isFinite(q) || denom === 0) throw new Error(`bad sqrt expr: "${t}"`);
+    return sign * coeff * Math.sqrt(q) / denom;
+  }
   if (t.includes('/')) {
     const [n, d] = t.split('/').map(Number);
     if (!Number.isFinite(n) || !Number.isFinite(d) || d === 0) {

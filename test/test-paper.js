@@ -455,6 +455,61 @@ describe('Paper - export/import foldStack 往復', () => {
     assert.ok(Math.abs(fold2.c - (-0.70710678)) < 1e-6, `c: ${fold2.c}`);
   });
 
+  it('ll の入力線が無理数のとき √2/2 形式で出力される', () => {
+    // 45° 線 (a=b=√2/2, c=-√2/4) を l1 として ll ジェスチャに直接渡す
+    const p1 = new Paper();
+    const line45   = new Line(Math.SQRT2/2, Math.SQRT2/2, -Math.SQRT2/4); // x+y=0.5
+    const lineHalf = new Line(0, 1, -0.5);                                 // y=0.5
+    const cands = p1.foldLineToLine(line45, lineHalf);
+    assert.ok(cands && cands.length > 0);
+    p1.performFold(cands[0], 1, {
+      type: 'll',
+      l1: { a: line45.a, b: line45.b, c: line45.c },
+      l2: { a: lineHalf.a, b: lineHalf.b, c: lineHalf.c },
+      idx: 0
+    });
+    const exported = p1.exportFoldStack();
+    // l1 が無理数なので √ 表記が含まれる
+    assert.ok(exported.includes('√'), `should contain √ notation, got: ${exported}`);
+    // 小数が含まれないこと
+    assert.isFalse(/\d\.\d/.test(exported), `should not contain decimals, got: ${exported}`);
+    // import して fold line が一致すること（往復）
+    const p2 = new Paper();
+    const r = p2.importFoldStack(exported);
+    assert.isTrue(r.ok, `import failed: ${r.error}`);
+    assert.ok(Math.abs(p2.foldStack[0].line.a - cands[0].a) < 1e-9, `a: ${p2.foldStack[0].line.a}`);
+    assert.ok(Math.abs(p2.foldStack[0].line.b - cands[0].b) < 1e-9, `b: ${p2.foldStack[0].line.b}`);
+    assert.ok(Math.abs(p2.foldStack[0].line.c - cands[0].c) < 1e-9, `c: ${p2.foldStack[0].line.c}`);
+  });
+
+  it('ユーザー報告の4折りシーケンスが √ 表記で往復できる', () => {
+    // 3折り後、2折り目が作った45°線を l1 に使う4折り目を追加
+    const p1 = new Paper();
+    p1.importFoldStack('ll 0,1,-1 0,1,0 0 1;ll 1,0,0 0,1,-1/2 0 -1;ll 1,0,-1 1,0,-1/2 0 1');
+    // fold2 の折り線（45° = √2 係数）を l1 に使って4折り目を追加
+    const line45   = p1.foldStack[1].line;     // √2/2, √2/2, -√2/4
+    const lineHalf = new Line(0, 1, -0.5);     // y=0.5
+    const cands = p1.foldLineToLine(line45, lineHalf);
+    assert.ok(cands && cands.length > 0);
+    p1.performFold(cands[0], -1, {
+      type: 'll',
+      l1: { a: line45.a, b: line45.b, c: line45.c },
+      l2: { a: lineHalf.a, b: lineHalf.b, c: lineHalf.c },
+      idx: 0
+    });
+    const exported = p1.exportFoldStack();
+    assert.ok(exported.includes('√'), `should contain √, got: ${exported}`);
+    assert.isFalse(/\d\.\d/.test(exported), `should have no decimals: ${exported}`);
+    // import して全fold lineが一致
+    const p2 = new Paper();
+    const r = p2.importFoldStack(exported);
+    assert.isTrue(r.ok, `re-import failed: ${r.error}`);
+    for (let i = 0; i < 4; i++) {
+      assert.ok(Math.abs(p1.foldStack[i].line.a - p2.foldStack[i].line.a) < 1e-9, `fold${i}.a`);
+      assert.ok(Math.abs(p1.foldStack[i].line.c - p2.foldStack[i].line.c) < 1e-9, `fold${i}.c`);
+    }
+  });
+
   it('ll gesture (辺合わせ) の往復', () => {
     const p1 = new Paper();
     const cands = p1.foldLineToLine(p1.edgeLines[3], p1.edgeLines[1]);
