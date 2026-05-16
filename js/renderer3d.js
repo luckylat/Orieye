@@ -4,9 +4,13 @@
 import * as THREE from 'three';
 import { splitPolygonAlongLine, computeFoldedRegions } from './split-geometry.js';
 
-const PAPER_FRONT = 0xfef9e7; // クリーム
-const PAPER_BACK = 0xd4817a;  // サーモン
-const LAYER_Z = 0.002;         // レイヤー間の z オフセット
+const PAPER_FRONT    = 0xfef9e7; // クリーム（表）
+const PAPER_BACK     = 0xb94f5e; // 濃いローズ（裏）— 表との区別を明確に
+const CREASE_DEFAULT = 0x999999; // 通常折り目
+const CREASE_ACTIVE  = 0x3b82f6; // 最新折り目（青）
+const TARGET_MATCHED = 0x22aa44; // 達成済みターゲット
+const TARGET_PENDING = 0xdd3333; // 未達成ターゲット
+const LAYER_Z = 0.002;           // レイヤー間の z オフセット
 
 export class Renderer3D {
   constructor(container) {
@@ -120,24 +124,43 @@ export class Renderer3D {
     return geom;
   }
 
-  // 表・裏の Mesh を2枚作る（flipped なら色を入れ替え）
-  _meshPair(geom, flipped = false) {
-    const front = flipped ? PAPER_BACK : PAPER_FRONT;
-    const back = flipped ? PAPER_FRONT : PAPER_BACK;
+  // 16進カラーを t 倍暗くする（0≤t≤1）
+  _darken(hex, t) {
+    const r = Math.round(((hex >> 16) & 0xff) * (1 - t));
+    const g = Math.round(((hex >> 8)  & 0xff) * (1 - t));
+    const b = Math.round((hex & 0xff) * (1 - t));
+    return (r << 16) | (g << 8) | b;
+  }
+
+  // 表・裏の Mesh を2枚作る
+  // layerIndex / totalLayers: 下層ほど暗く（重なりの視覚化）
+  _meshPair(geom, flipped = false, layerIndex = 0, totalLayers = 1) {
+    // 下層ほど最大 15% 暗くする
+    const shadow = totalLayers > 1 ? 0.15 * (1 - layerIndex / (totalLayers - 1)) : 0;
+    const frontBase = flipped ? PAPER_BACK : PAPER_FRONT;
+    const backBase  = flipped ? PAPER_FRONT : PAPER_BACK;
     const mf = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
-      color: front, side: THREE.FrontSide, roughness: 0.8
+      color: this._darken(frontBase, shadow), side: THREE.FrontSide, roughness: 0.8
     }));
     const mb = new THREE.Mesh(geom.clone(), new THREE.MeshStandardMaterial({
-      color: back, side: THREE.BackSide, roughness: 0.8
+      color: this._darken(backBase, shadow), side: THREE.BackSide, roughness: 0.8
     }));
     return [mf, mb];
   }
 
-  _rebuildLines(paper, targetSegs, matched) {
+  // regionCount: 現在のレイヤー数（線をその上に描くため）
+  _rebuildLines(paper, targetSegs, matched, regionCount = 1) {
     this._clearGroup(this.lineGroup);
-    const z = 0.003; // above paper layers
+    // 紙の全レイヤーの上に線を描く
+    const topZ    = (regionCount + 1) * LAYER_Z;
+    const activeZ = topZ + 0.001; // 最新折り目はさらに上
+    const targetZ = topZ + 0.002; // ターゲット線は最前面
 
-    const add = (p1, p2, color, dashed = false) => {
+    // 最新の折り目（foldStack の末尾）
+    const activeEntry = paper.foldStack.length > 0
+      ? paper.foldStack[paper.foldStack.length - 1] : null;
+
+    const add = (p1, p2, color, dashed = false, z = topZ) => {
       const g = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(p1.x, p1.y, z),
         new THREE.Vector3(p2.x, p2.y, z)
@@ -145,19 +168,31 @@ export class Renderer3D {
       const mat = dashed
         ? new THREE.LineDashedMaterial({ color, dashSize: 0.05, gapSize: 0.03 })
         : new THREE.LineBasicMaterial({ color });
-      const line = new THREE.Line(g, mat);
-      if (dashed) line.computeLineDistances();
-      this.lineGroup.add(line);
+      const ln = new THREE.Line(g, mat);
+      if (dashed) ln.computeLineDistances();
+      this.lineGroup.add(ln);
     };
 
     for (const e of paper.edges) add(e.p1, e.p2, 0x333333);
-    for (const c of paper.creases) add(c.p1, c.p2, 0x888888);
+
+    // 折り目: 最新を青くハイライト
+    for (let i = 0; i < paper.creases.length; i++) {
+      const c  = paper.creases[i];
+      const cl = paper.creaseLines[i];
+      const isActive = activeEntry && cl && cl.equals(activeEntry.line);
+      add(c.p1, c.p2,
+        isActive ? CREASE_ACTIVE : CREASE_DEFAULT,
+        false,
+        isActive ? activeZ : topZ);
+    }
+
+    // ターゲット線
     if (targetSegs) {
       for (let i = 0; i < targetSegs.length; i++) {
         const seg = targetSegs[i];
         if (!seg) continue;
-        const col = matched?.[i] ? 0x2a7a2a : 0xd94040;
-        add(seg.p1, seg.p2, col, !matched?.[i]);
+        const col = matched?.[i] ? TARGET_MATCHED : TARGET_PENDING;
+        add(seg.p1, seg.p2, col, !matched?.[i], targetZ);
       }
     }
   }
@@ -173,12 +208,12 @@ export class Renderer3D {
     for (let i = 0; i < regions.length; i++) {
       const g = this._polyGeometry(regions[i].verts);
       if (!g.attributes.position) continue;
-      for (const m of this._meshPair(g, regions[i].flipped)) {
+      for (const m of this._meshPair(g, regions[i].flipped, i, regions.length)) {
         m.position.z = i * LAYER_Z;
         this.paperGroup.add(m);
       }
     }
-    this._rebuildLines(paper, targetSegs, matched);
+    this._rebuildLines(paper, targetSegs, matched, regions.length);
     this._draw();
   }
 
@@ -202,7 +237,8 @@ export class Renderer3D {
     if (this.isAnimating) return;
     this.isAnimating = true;
     this._clearGroup(this.paperGroup);
-    this._rebuildLines(paper, targetSegs, matched);
+    const regions0 = computeFoldedRegions(paper.foldStack);
+    this._rebuildLines(paper, targetSegs, matched, regions0.length);
 
     // アニメ前/後の両方の bounds を計算し、union を表示範囲に使う
     const preBounds = paper.getViewBounds();
@@ -240,14 +276,14 @@ export class Renderer3D {
       if (staticPoly.length >= 3) {
         const g = this._polyGeometry(staticPoly);
         if (g.attributes.position) {
-          for (const m of this._meshPair(g, r.flipped)) {
+          for (const m of this._meshPair(g, r.flipped, i, regions.length)) {
             m.position.z = i * LAYER_Z;
             this.paperGroup.add(m);
           }
         }
       }
       if (foldPoly.length >= 3) {
-        foldMeshes.push({ geom: this._polyGeometry(foldPoly), flipped: r.flipped });
+        foldMeshes.push({ geom: this._polyGeometry(foldPoly), flipped: r.flipped, origIndex: i });
         foldVertsAll.push(...foldPoly);
       }
     }
@@ -255,9 +291,9 @@ export class Renderer3D {
     // 折られる層は順序が反転する（物理的に裏返る）
     foldMeshes.reverse();
     for (let j = 0; j < foldMeshes.length; j++) {
-      const { geom, flipped } = foldMeshes[j];
+      const { geom, flipped, origIndex } = foldMeshes[j];
       if (!geom.attributes.position) continue;
-      for (const m of this._meshPair(geom, flipped)) {
+      for (const m of this._meshPair(geom, flipped, origIndex, regions.length)) {
         m.position.z = (regions.length + j) * LAYER_Z;
         m.position.sub(mid);
         pivot.add(m);
