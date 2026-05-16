@@ -157,7 +157,9 @@ export class UI {
           if (!firstDispLine.equals(hitDispLine)) {
             const candidates = this.game.paper.foldLineToLine(firstDispLine, hitDispLine);
             if (candidates && candidates.length > 0) {
-              this.renderer.guideLine = candidates[0];
+              // canFold で絞って有効な最初の候補をガイド表示
+              const validCands = candidates.filter(c => this.game.paper.canFold(c));
+              if (validCands.length > 0) this.renderer.guideLine = validCands[0];
             }
           }
         }
@@ -234,12 +236,22 @@ export class UI {
           this._setStatus('折り線を計算できません。');
           return;
         }
-        if (candidates.length === 1) {
+        // 現在の紙形状を横切らない候補を除外（→ 不要な3クリックを防ぐ）
+        const validCands = candidates.filter(c => this.game.paper.canFold(c));
+        if (validCands.length === 0) {
+          this._setStatus('折り線を計算できません。');
+          return;
+        }
+        if (validCands.length === 1) {
+          // 有効候補1つ → 直接折る（import 用に元リストでの index を記録）
+          const origIdx = candidates.indexOf(validCands[0]);
           const gesture = { type: 'll', l1: { a: firstDispLine.a, b: firstDispLine.b, c: firstDispLine.c },
-                            l2: { a: secondDispLine.a, b: secondDispLine.b, c: secondDispLine.c }, idx: 0 };
-          await this._doFold(candidates[0], firstMid, gesture);
+                            l2: { a: secondDispLine.a, b: secondDispLine.b, c: secondDispLine.c },
+                            idx: origIdx >= 0 ? origIdx : 0 };
+          await this._doFold(validCands[0], firstMid, gesture);
         } else {
-          this.pendingBisectors = { candidates, firstDispLine, secondDispLine, firstMid };
+          // 有効候補が複数 → 3クリックで選択（validCands の順は candidates と同じなので idx 互換）
+          this.pendingBisectors = { candidates: validCands, firstDispLine, secondDispLine, firstMid };
           this._setStatus('候補が複数あります。作りたい折り軸に近い位置をクリック');
         }
       }

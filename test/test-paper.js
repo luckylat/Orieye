@@ -320,6 +320,48 @@ describe('Paper - canFold', () => {
   });
 });
 
+describe('Paper - foldLineToLine + canFold 絞り込み（3クリック削減）', () => {
+  // 2回折り畳んだ後、2つの折り目軸の二等分線候補のうち
+  // 現在の紙形状を横切るのが1本だけになるケースを確認する。
+  // UI では canFold フィルタを掛けることで3クリックを2クリックに削減できる。
+  it('2段折り後: 折り目軸どうしの bisector 候補は2本だが canFold を通るのは1本', () => {
+    const p = new Paper();
+    // fold1: x=0.5 軸で正側(右半分)を左に折る → 物理形状: x∈[0,0.5]
+    p.performFold(new Line(1, 0, -0.5), 1);
+    // fold2: y=0.5 軸で正側(上半分)を下に折る → 物理形状: x∈[0,0.5], y∈[0,0.5]
+    p.performFold(new Line(0, 1, -0.5), 1);
+
+    // 2つの折り目軸を l1=y=0.5, l2=x=0.5 として二等分線候補を取得
+    // → 交差する2直線なので候補は2本: y=x と x+y=1
+    const cands = p.foldLineToLine(new Line(0, 1, -0.5), new Line(1, 0, -0.5));
+    assert.notNull(cands);
+    assert.equal(cands.length, 2, '元の候補は2本');
+
+    // canFold フィルタ: x+y=1 は物理形状の隅に接するだけ → false
+    //                  y=x   は物理形状を対角に横断 → true
+    const validCands = cands.filter(c => p.canFold(c));
+    assert.equal(validCands.length, 1, 'canFold を通る候補は1本のみ');
+  });
+
+  it('2段折り後: canFold を通る候補の origIdx が元リストの正しい位置を指す', () => {
+    const p = new Paper();
+    p.performFold(new Line(1, 0, -0.5), 1);
+    p.performFold(new Line(0, 1, -0.5), 1);
+    const cands = p.foldLineToLine(new Line(0, 1, -0.5), new Line(1, 0, -0.5));
+    const validCands = cands.filter(c => p.canFold(c));
+    assert.equal(validCands.length, 1);
+    const origIdx = cands.indexOf(validCands[0]);
+    assert.ok(origIdx >= 0, '有効候補は元リストに存在する');
+    // import 時に同じ index で再現できることを確認
+    const p2 = new Paper();
+    p2.importFoldStack(
+      `L 1,0,-1/2 1;L 0,1,-1/2 1;ll 0,1,-1/2 1,0,-1/2 ${origIdx} 1`
+    );
+    // 3つ目の fold が apply されていれば foldCount === 3
+    assert.equal(p2.getFoldCount(), 3, 'import で origIdx の fold が再現できる');
+  });
+});
+
 describe('Paper - performFold per-region クリッピング', () => {
   it('foldStack 非空時、pre-image はリージョンポリゴンでクリップされる', () => {
     // h1 シーケンス: 対角線 y=x → 横 y=0.5
