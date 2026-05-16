@@ -173,17 +173,20 @@ export class Renderer3D {
       this.lineGroup.add(ln);
     };
 
-    for (const e of paper.edges) add(e.p1, e.p2, 0x333333);
-
-    // 折り目: 最新を青くハイライト
-    for (let i = 0; i < paper.creases.length; i++) {
-      const c  = paper.creases[i];
-      const cl = paper.creaseLines[i];
-      const isActive = activeEntry && cl && cl.equals(activeEntry.line);
-      add(c.p1, c.p2,
-        isActive ? CREASE_ACTIVE : CREASE_DEFAULT,
-        false,
-        isActive ? activeZ : topZ);
+    // getDisplayables() で表示座標のセグメントを取得
+    // → 折り畳まれた後も crease が正しい表示位置に描かれる
+    const disp = paper.getDisplayables();
+    for (const { line, disp: ds } of disp.segments) {
+      const isEdge = paper.edgeLines.some(el => el.equals(line));
+      if (isEdge) {
+        add(ds.p1, ds.p2, 0x333333);
+      } else {
+        const isActive = activeEntry && line.equals(activeEntry.line);
+        add(ds.p1, ds.p2,
+          isActive ? CREASE_ACTIVE : CREASE_DEFAULT,
+          false,
+          isActive ? activeZ : topZ);
+      }
     }
 
     // ターゲット線

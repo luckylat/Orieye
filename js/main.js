@@ -4,7 +4,7 @@
 import { Game } from './game.js?v=3';
 import { Renderer } from './renderer.js?v=5';
 import { UI } from './ui.js?v=5';
-import { Renderer3D } from './renderer3d.js?v=5';
+import { Renderer3D } from './renderer3d.js?v=6';
 import { getPuzzlesByDifficulty, Difficulty } from './puzzle.js';
 import { clipLineToSquare } from './geometry.js';
 
